@@ -22,6 +22,10 @@ Secrets never go into the repo:
 
 `Auth:GoogleClientIds` lists the OAuth client ids of the frontends (not secret, but empty until Google login is set up).
 
+`Geocoding:ContactEmail` is required: the map search uses OpenStreetMap's Nominatim, whose usage policy wants a contact
+in the User-Agent. It is personal, so it goes in user-secrets: `dotnet user-secrets set "Geocoding:ContactEmail" "you@example.com"`.
+The app does not start without it. Nominatim is called at most once per second and answers are cached for 24 hours.
+
 ## Database
 
 Migrations are EF Core code-first (`src/PubBackend/Data/Migrations`). The `dotnet-ef` tool is pinned in `dotnet-tools.json`:

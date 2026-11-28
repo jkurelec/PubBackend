@@ -8,6 +8,7 @@ using PubBackend.Auth;
 using PubBackend.Common;
 using PubBackend.Data;
 using PubBackend.Data.Entities;
+using PubBackend.Geocoding;
 using PubBackend.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -52,8 +53,19 @@ builder.Services.AddScoped<SessionService>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddHostedService<SessionCleanupService>();
 
+// map search (OpenStreetMap Nominatim)
+builder.Services.AddOptions<GeocodingOptions>()
+    .Bind(builder.Configuration.GetSection(GeocodingOptions.Section))
+    .Validate(o => !string.IsNullOrWhiteSpace(o.ContactEmail),
+        "Geocoding:ContactEmail is required by Nominatim's usage policy; set it in user-secrets or an environment variable.")
+    .ValidateOnStart();
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<NominatimThrottle>();
+builder.Services.AddHttpClient<IGeocoder, NominatimGeocoder>(NominatimGeocoder.ConfigureClient);
+
 // features
 builder.Services.AddScoped<UserService>();
+builder.Services.AddScoped<LocationService>();
 
 // web
 builder.Services.AddProblemDetails();

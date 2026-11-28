@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Time.Testing;
 using PubBackend.Auth;
+using PubBackend.Geocoding;
 
 namespace PubBackend.Tests.Infrastructure;
 
@@ -15,10 +16,14 @@ public sealed class PubApiFactory : WebApplicationFactory<Program>
 {
     public string Environment { get; init; } = "Development";
 
+    // empty to check that the app refuses to start without it
+    public string ContactEmail { get; init; } = "tests@example.com";
+
     public const string SigningKey = "dGVzdC1zaWduaW5nLWtleS10aGF0LWlzLWxvbmctZW5vdWdoLWZvci1obWFjLXNoYTI1Ng==";
 
     public FakeTimeProvider Time { get; } = new(DateTimeOffset.UtcNow);
     public FakeGoogle Google { get; } = new();
+    public FakeGeocoder Geocoder { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -30,13 +35,16 @@ public sealed class PubApiFactory : WebApplicationFactory<Program>
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["ConnectionStrings:Default"] = TestDatabase.ConnectionString,
-            ["Auth:SigningKey"] = SigningKey
+            ["Auth:SigningKey"] = SigningKey,
+            ["Geocoding:ContactEmail"] = ContactEmail
         }));
 
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<TimeProvider>(Time);
             services.AddSingleton<IGoogleTokenValidator>(Google);
+            services.RemoveAll<IGeocoder>();
+            services.AddSingleton<IGeocoder>(Geocoder);
 
             // the cleanup job would race the tests for expired sessions; its tests start it themselves
             services.RemoveAll<IHostedService>();

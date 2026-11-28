@@ -53,6 +53,16 @@ public class AppStartupTests
         Assert.Equal("pub_test", db.Database.GetDbConnection().Database);
     }
 
+    // Nominatim's usage policy needs a contact, so the app refuses to start without one
+    [Fact]
+    public async Task The_app_does_not_start_without_a_geocoding_contact()
+    {
+        await using var api = new PubApiFactory { ContactEmail = "" };
+
+        var ex = Assert.ThrowsAny<Exception>(() => api.Client());
+        Assert.Contains("Geocoding:ContactEmail", ex.ToString());
+    }
+
     // the fallback policy: nothing is open unless it says [AllowAnonymous]
     [Fact]
     public async Task Anything_not_marked_anonymous_needs_a_login()

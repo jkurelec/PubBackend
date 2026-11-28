@@ -36,6 +36,16 @@ public static class TestUsers
             response.CookieValue(RefreshCookie.Name(app))!);
     }
 
+    // a logged in admin app browser of a new admin
+    public static async Task<ApiClient> AdminAsync(this PubApiFactory api)
+    {
+        var admin = await InsertAsync(u => u.IsAdmin = true);
+        var client = api.Client(ClientApp.Admin);
+        await client.Auth("/auth/login", new LoginRequest { Identifier = admin.Username, Password = Password })
+            .Expect(HttpStatusCode.OK);
+        return client;
+    }
+
     // a user written straight to the database, for states the API can not create (admins, old hashes)
     public static async Task<AppUser> InsertAsync(Action<AppUser>? configure = null, string? password = Password, int iterations = 210_000)
     {
