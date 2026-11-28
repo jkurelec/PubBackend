@@ -19,6 +19,9 @@ public class PubDbContext(DbContextOptions<PubDbContext> options) : DbContext(op
     public DbSet<QuizCategoryLink> QuizCategoryLinks => Set<QuizCategoryLink>();
     public DbSet<QuizLocation> QuizLocations => Set<QuizLocation>();
     public DbSet<QuizHost> QuizHosts => Set<QuizHost>();
+    public DbSet<Team> Teams => Set<Team>();
+    public DbSet<TeamMember> TeamMembers => Set<TeamMember>();
+    public DbSet<TeamRequest> TeamRequests => Set<TeamRequest>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

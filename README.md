@@ -88,4 +88,8 @@ no generated code) and shows 100% line and branch coverage. Only the command lin
 - The owner and admins may do everything with every quiz of their organization. A host is assigned to quizzes, each with
   its own permissions (manage editions, questions, applications), all off unless switched on. A host hosts at least one
   quiz: one left without any leaves the organization. A user can be a host in several organizations.
+- Teams live in the attendee app. Only the owner manages a team; a user owns at most one team and can be a member
+  of any number. Names need not be unique. Members join by invitation, by application (when both sides asked, the user
+  just joins) or through the owner's join link (`/teams/join/{code}`, switched off or replaced by the owner).
+  `CanApply` marks the members who may sign the team up for quiz editions; the owner always may.
 - Errors are ProblemDetails with a stable `code` for the frontends, e.g. `invalid_credentials`, `username_taken`, `refresh_token_reused`.

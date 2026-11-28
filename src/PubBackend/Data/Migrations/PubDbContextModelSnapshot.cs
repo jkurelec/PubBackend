@@ -896,6 +896,235 @@ namespace PubBackend.Data.Migrations
                     b.ToTable("quiz_location", (string)null);
                 });
 
+            modelBuilder.Entity("PubBackend.Data.Entities.Team", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int?>("CreatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<int?>("DeletedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("deleted_by_id");
+
+                    b.Property<string>("JoinCode")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("join_code");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("ProfileImage")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("profile_image");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int?>("UpdatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("updated_by_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_team");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_team_created_by_id");
+
+                    b.HasIndex("DeletedById")
+                        .HasDatabaseName("ix_team_deleted_by_id");
+
+                    b.HasIndex("JoinCode")
+                        .IsUnique()
+                        .HasDatabaseName("ix_team_join_code")
+                        .HasFilter("join_code IS NOT NULL");
+
+                    b.HasIndex("UpdatedById")
+                        .HasDatabaseName("ix_team_updated_by_id");
+
+                    b.ToTable("team", (string)null);
+                });
+
+            modelBuilder.Entity("PubBackend.Data.Entities.TeamMember", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("CanApply")
+                        .HasColumnType("boolean")
+                        .HasColumnName("can_apply");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int?>("CreatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<int?>("DeletedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("deleted_by_id");
+
+                    b.Property<short>("Role")
+                        .HasColumnType("smallint")
+                        .HasColumnName("role");
+
+                    b.Property<int>("TeamId")
+                        .HasColumnType("integer")
+                        .HasColumnName("team_id");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int?>("UpdatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("updated_by_id");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_team_member");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_team_member_created_by_id");
+
+                    b.HasIndex("DeletedById")
+                        .HasDatabaseName("ix_team_member_deleted_by_id");
+
+                    b.HasIndex("UpdatedById")
+                        .HasDatabaseName("ix_team_member_updated_by_id");
+
+                    b.HasIndex(new[] { "UserId" }, "ix_team_member_user_id")
+                        .HasDatabaseName("ix_team_member_user_id");
+
+                    b.HasIndex(new[] { "TeamId", "UserId" }, "ux_team_member_current")
+                        .IsUnique()
+                        .HasDatabaseName("ux_team_member_current")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.HasIndex(new[] { "TeamId" }, "ux_team_member_one_owner")
+                        .IsUnique()
+                        .HasDatabaseName("ux_team_member_one_owner")
+                        .HasFilter("role = 1 AND deleted_at IS NULL");
+
+                    b.HasIndex(new[] { "UserId" }, "ux_team_member_owns_one")
+                        .IsUnique()
+                        .HasDatabaseName("ux_team_member_owns_one")
+                        .HasFilter("role = 1 AND deleted_at IS NULL");
+
+                    b.ToTable("team_member", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_team_member_owner_can_apply", "role <> 1 OR can_apply");
+
+                            t.HasCheckConstraint("ck_team_member_role", "role IN (1, 2)");
+                        });
+                });
+
+            modelBuilder.Entity("PubBackend.Data.Entities.TeamRequest", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<int?>("InvitedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("invited_by_id");
+
+                    b.Property<short>("Kind")
+                        .HasColumnType("smallint")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTime?>("RespondedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("responded_at");
+
+                    b.Property<short>("Status")
+                        .HasColumnType("smallint")
+                        .HasColumnName("status");
+
+                    b.Property<int>("TeamId")
+                        .HasColumnType("integer")
+                        .HasColumnName("team_id");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_team_request");
+
+                    b.HasIndex("InvitedById")
+                        .HasDatabaseName("ix_team_request_invited_by_id");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_team_request_user_id");
+
+                    b.HasIndex(new[] { "TeamId", "UserId" }, "ux_team_request_one_pending")
+                        .IsUnique()
+                        .HasDatabaseName("ux_team_request_one_pending")
+                        .HasFilter("status = 1");
+
+                    b.ToTable("team_request", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_team_request_answer", "(status = 1) = (responded_at IS NULL)");
+
+                            t.HasCheckConstraint("ck_team_request_invited_by", "(kind = 1) OR (invited_by_id IS NULL)");
+
+                            t.HasCheckConstraint("ck_team_request_kind", "kind IN (1, 2)");
+
+                            t.HasCheckConstraint("ck_team_request_status", "status BETWEEN 1 AND 5");
+                        });
+                });
+
             modelBuilder.Entity("PubBackend.Data.Entities.UserExternalLogin", b =>
                 {
                     b.Property<int>("Id")
@@ -1354,6 +1583,95 @@ namespace PubBackend.Data.Migrations
                     b.Navigation("Quiz");
                 });
 
+            modelBuilder.Entity("PubBackend.Data.Entities.Team", b =>
+                {
+                    b.HasOne("PubBackend.Data.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_team_app_user_created_by_id");
+
+                    b.HasOne("PubBackend.Data.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("DeletedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_team_app_user_deleted_by_id");
+
+                    b.HasOne("PubBackend.Data.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_team_app_user_updated_by_id");
+                });
+
+            modelBuilder.Entity("PubBackend.Data.Entities.TeamMember", b =>
+                {
+                    b.HasOne("PubBackend.Data.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_team_member_app_user_created_by_id");
+
+                    b.HasOne("PubBackend.Data.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("DeletedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_team_member_app_user_deleted_by_id");
+
+                    b.HasOne("PubBackend.Data.Entities.Team", "Team")
+                        .WithMany("Members")
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_team_member_team_team_id");
+
+                    b.HasOne("PubBackend.Data.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_team_member_app_user_updated_by_id");
+
+                    b.HasOne("PubBackend.Data.Entities.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_team_member_app_user_user_id");
+
+                    b.Navigation("Team");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("PubBackend.Data.Entities.TeamRequest", b =>
+                {
+                    b.HasOne("PubBackend.Data.Entities.AppUser", "InvitedBy")
+                        .WithMany()
+                        .HasForeignKey("InvitedById")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .HasConstraintName("fk_team_request_app_user_invited_by_id");
+
+                    b.HasOne("PubBackend.Data.Entities.Team", "Team")
+                        .WithMany()
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_team_request_team_team_id");
+
+                    b.HasOne("PubBackend.Data.Entities.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_team_request_app_user_user_id");
+
+                    b.Navigation("InvitedBy");
+
+                    b.Navigation("Team");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("PubBackend.Data.Entities.UserExternalLogin", b =>
                 {
                     b.HasOne("PubBackend.Data.Entities.AppUser", "User")
@@ -1424,6 +1742,11 @@ namespace PubBackend.Data.Migrations
                     b.Navigation("Hosts");
 
                     b.Navigation("Locations");
+                });
+
+            modelBuilder.Entity("PubBackend.Data.Entities.Team", b =>
+                {
+                    b.Navigation("Members");
                 });
 #pragma warning restore 612, 618
         }

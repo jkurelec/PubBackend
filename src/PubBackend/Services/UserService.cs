@@ -7,7 +7,7 @@ using PubBackend.Dtos;
 
 namespace PubBackend.Services;
 
-public sealed class UserService(PubDbContext db, AuthService auth, TimeProvider time)
+public sealed class UserService(PubDbContext db, AuthService auth, TeamService teams, TimeProvider time)
 {
     public async Task<UserBriefDto> GetBriefAsync(int id, CancellationToken ct) =>
         await db.Users
@@ -73,6 +73,9 @@ public sealed class UserService(PubDbContext db, AuthService auth, TimeProvider 
         // an organization always has an owner, so the owner hands it over or deletes it first
         if (await db.OrganizationMembers.AnyAsync(x => x.UserId == userId && x.Role == OrganizationRole.Owner, ct))
             throw new ConflictException("You own an organization. Transfer ownership or delete it first.", "owns_organization");
+
+        // refused for an owner with teammates; otherwise saved together with the rest below
+        await teams.LeaveAllAsync(userId, ct);
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
