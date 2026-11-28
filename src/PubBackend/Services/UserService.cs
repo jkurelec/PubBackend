@@ -70,6 +70,10 @@ public sealed class UserService(PubDbContext db, AuthService auth, TimeProvider 
         if (user.PasswordHash is not null)
             auth.VerifyPassword(user, request.Password);
 
+        // an organization always has an owner, so the owner hands it over or deletes it first
+        if (await db.OrganizationMembers.AnyAsync(x => x.UserId == userId && x.Role == OrganizationRole.Owner, ct))
+            throw new ConflictException("You own an organization. Transfer ownership or delete it first.", "owns_organization");
+
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
         user.Username = $"{AuthService.DeletedUsernamePrefix}{user.Id}";
@@ -84,6 +88,8 @@ public sealed class UserService(PubDbContext db, AuthService auth, TimeProvider 
 
         await db.UserExternalLogins.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
         await db.UserSessions.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.OrganizationMembers.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.OrganizationInvitations.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
 
         await transaction.CommitAsync(ct);
     }

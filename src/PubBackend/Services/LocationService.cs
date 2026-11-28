@@ -176,22 +176,18 @@ public sealed class LocationService(PubDbContext db, IGeocoder geocoder, TimePro
     // every word must appear in the name, address, city or country, ignoring case and diacritics
     private static IQueryable<Location> Filter(IQueryable<Location> query, string? search)
     {
-        foreach (var word in (search ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        foreach (var word in LikePattern.Words(search))
         {
-            var pattern = $"%{EscapeLike(word)}%";
+            var pattern = LikePattern.Contains(word);
             query = query.Where(x =>
-                EF.Functions.ILike(EF.Functions.Unaccent(x.Name), EF.Functions.Unaccent(pattern), "\\") ||
-                EF.Functions.ILike(EF.Functions.Unaccent(x.Address), EF.Functions.Unaccent(pattern), "\\") ||
-                EF.Functions.ILike(EF.Functions.Unaccent(x.City.Name), EF.Functions.Unaccent(pattern), "\\") ||
-                EF.Functions.ILike(EF.Functions.Unaccent(x.City.Country.Name), EF.Functions.Unaccent(pattern), "\\"));
+                EF.Functions.ILike(EF.Functions.Unaccent(x.Name), EF.Functions.Unaccent(pattern), LikePattern.EscapeCharacter) ||
+                EF.Functions.ILike(EF.Functions.Unaccent(x.Address), EF.Functions.Unaccent(pattern), LikePattern.EscapeCharacter) ||
+                EF.Functions.ILike(EF.Functions.Unaccent(x.City.Name), EF.Functions.Unaccent(pattern), LikePattern.EscapeCharacter) ||
+                EF.Functions.ILike(EF.Functions.Unaccent(x.City.Country.Name), EF.Functions.Unaccent(pattern), LikePattern.EscapeCharacter));
         }
 
         return query;
     }
-
-    // what the user typed is matched literally: % and _ are not wildcards
-    private static string EscapeLike(string value) =>
-        value.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
 
     // Only used inside queries: EF turns it into SQL and never constructs it, so it must not have
     // code of its own (an initializer would be a line that never runs)

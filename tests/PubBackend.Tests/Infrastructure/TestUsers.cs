@@ -36,6 +36,15 @@ public static class TestUsers
             response.CookieValue(RefreshCookie.Name(app))!);
     }
 
+    // a new user in the organizer app who owns a new organization
+    public static async Task<TestUser> OrganizerAsync(this PubApiFactory api)
+    {
+        var user = await api.RegisterAsync(ClientApp.Organizer);
+        await user.Client.Post("/organizations", new OrganizationNameRequest { Name = $"Org {Unique.Name()}" })
+            .Expect(HttpStatusCode.Created);
+        return user;
+    }
+
     // a logged in admin app browser of a new admin
     public static async Task<ApiClient> AdminAsync(this PubApiFactory api)
     {

@@ -254,6 +254,150 @@ namespace PubBackend.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PubBackend.Data.Entities.Organization", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("citext")
+                        .HasColumnName("name");
+
+                    b.Property<string>("ProfileImage")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("profile_image");
+
+                    b.HasKey("Id")
+                        .HasName("pk_organization");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_organization_name");
+
+                    b.ToTable("organization", (string)null);
+                });
+
+            modelBuilder.Entity("PubBackend.Data.Entities.OrganizationInvitation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<int?>("InvitedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("invited_by_id");
+
+                    b.Property<int>("OrganizationId")
+                        .HasColumnType("integer")
+                        .HasColumnName("organization_id");
+
+                    b.Property<DateTime?>("RespondedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("responded_at");
+
+                    b.Property<short>("Role")
+                        .HasColumnType("smallint")
+                        .HasColumnName("role");
+
+                    b.Property<short>("Status")
+                        .HasColumnType("smallint")
+                        .HasColumnName("status");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_organization_invitation");
+
+                    b.HasIndex("InvitedById")
+                        .HasDatabaseName("ix_organization_invitation_invited_by_id");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_organization_invitation_user_id");
+
+                    b.HasIndex(new[] { "OrganizationId", "UserId" }, "ux_organization_invitation_one_pending")
+                        .IsUnique()
+                        .HasDatabaseName("ix_organization_invitation_organization_id_user_id")
+                        .HasFilter("status = 1");
+
+                    b.ToTable("organization_invitation", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_organization_invitation_answer", "(status = 1) = (responded_at IS NULL)");
+
+                            t.HasCheckConstraint("ck_organization_invitation_role", "role IN (2, 3)");
+
+                            t.HasCheckConstraint("ck_organization_invitation_status", "status BETWEEN 1 AND 5");
+                        });
+                });
+
+            modelBuilder.Entity("PubBackend.Data.Entities.OrganizationMember", b =>
+                {
+                    b.Property<int>("OrganizationId")
+                        .HasColumnType("integer")
+                        .HasColumnName("organization_id");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateTime>("JoinedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("joined_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<short>("Role")
+                        .HasColumnType("smallint")
+                        .HasColumnName("role");
+
+                    b.HasKey("OrganizationId", "UserId")
+                        .HasName("pk_organization_member");
+
+                    b.HasIndex(new[] { "UserId" }, "ix_organization_member_user_id")
+                        .HasDatabaseName("ix_organization_member_user_id");
+
+                    b.HasIndex(new[] { "OrganizationId" }, "ux_organization_member_one_owner")
+                        .IsUnique()
+                        .HasDatabaseName("ux_organization_member_one_owner")
+                        .HasFilter("role = 1");
+
+                    b.HasIndex(new[] { "UserId" }, "ux_organization_member_owns_one")
+                        .IsUnique()
+                        .HasDatabaseName("ux_organization_member_owns_one")
+                        .HasFilter("role = 1");
+
+                    b.ToTable("organization_member", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_organization_member_role", "role BETWEEN 1 AND 3");
+                        });
+                });
+
             modelBuilder.Entity("PubBackend.Data.Entities.UserExternalLogin", b =>
                 {
                     b.Property<int>("Id")
@@ -412,6 +556,56 @@ namespace PubBackend.Data.Migrations
                     b.Navigation("CreatedBy");
                 });
 
+            modelBuilder.Entity("PubBackend.Data.Entities.OrganizationInvitation", b =>
+                {
+                    b.HasOne("PubBackend.Data.Entities.AppUser", "InvitedBy")
+                        .WithMany()
+                        .HasForeignKey("InvitedById")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_organization_invitation_app_user_invited_by_id");
+
+                    b.HasOne("PubBackend.Data.Entities.Organization", "Organization")
+                        .WithMany("Invitations")
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_organization_invitation_organization_organization_id");
+
+                    b.HasOne("PubBackend.Data.Entities.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_organization_invitation_app_user_user_id");
+
+                    b.Navigation("InvitedBy");
+
+                    b.Navigation("Organization");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("PubBackend.Data.Entities.OrganizationMember", b =>
+                {
+                    b.HasOne("PubBackend.Data.Entities.Organization", "Organization")
+                        .WithMany("Members")
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_organization_member_organization_organization_id");
+
+                    b.HasOne("PubBackend.Data.Entities.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_organization_member_app_user_user_id");
+
+                    b.Navigation("Organization");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("PubBackend.Data.Entities.UserExternalLogin", b =>
                 {
                     b.HasOne("PubBackend.Data.Entities.AppUser", "User")
@@ -459,6 +653,13 @@ namespace PubBackend.Data.Migrations
             modelBuilder.Entity("PubBackend.Data.Entities.Country", b =>
                 {
                     b.Navigation("Cities");
+                });
+
+            modelBuilder.Entity("PubBackend.Data.Entities.Organization", b =>
+                {
+                    b.Navigation("Invitations");
+
+                    b.Navigation("Members");
                 });
 #pragma warning restore 612, 618
         }

@@ -66,6 +66,8 @@ builder.Services.AddHttpClient<IGeocoder, NominatimGeocoder>(NominatimGeocoder.C
 // features
 builder.Services.AddScoped<UserService>();
 builder.Services.AddScoped<LocationService>();
+builder.Services.AddScoped<OrganizationAccess>();
+builder.Services.AddScoped<OrganizationService>();
 
 // web
 builder.Services.AddProblemDetails();

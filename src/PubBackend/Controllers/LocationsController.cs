@@ -8,11 +8,11 @@ using PubBackend.Services;
 namespace PubBackend.Controllers;
 
 // Picking a location: search the saved ones; when it is not there, search the map or drop a pin,
-// check the saved places next to it, and save. Map lookups are for the organizer app only,
-// editing saved places for the admin app.
+// check the saved places next to it, and save. Map lookups and adding are for members of an
+// organization in the organizer app, editing saved places for the admin app.
 [ApiController]
 [Route("locations")]
-public sealed class LocationsController(LocationService locations) : ControllerBase
+public sealed class LocationsController(LocationService locations, OrganizationAccess access) : ControllerBase
 {
     // ?search=&nearLat=&nearLon=&page=&pageSize= ; with a point the list is sorted by distance
     [AllowAnonymous]
@@ -27,19 +27,26 @@ public sealed class LocationsController(LocationService locations) : ControllerB
 
     [RequireApp(ClientApp.Organizer)]
     [HttpGet("geocode")]
-    public Task<IReadOnlyList<PlaceCandidateDto>> Geocode([FromQuery] GeocodeRequest request, CancellationToken ct) =>
-        locations.GeocodeAsync(request, ct);
+    public async Task<IReadOnlyList<PlaceCandidateDto>> Geocode([FromQuery] GeocodeRequest request, CancellationToken ct)
+    {
+        await access.RequireOrganizerAsync(User.GetUserId(), ct);
+        return await locations.GeocodeAsync(request, ct);
+    }
 
     [RequireApp(ClientApp.Organizer)]
     [HttpGet("pin")]
-    public Task<PinLookupDto> Pin([FromQuery] PinRequest request, CancellationToken ct) =>
-        locations.LookupPinAsync(request, ct);
+    public async Task<PinLookupDto> Pin([FromQuery] PinRequest request, CancellationToken ct)
+    {
+        await access.RequireOrganizerAsync(User.GetUserId(), ct);
+        return await locations.LookupPinAsync(request, ct);
+    }
 
     // 201 for a new place, 200 when this OpenStreetMap place was already saved
     [RequireApp(ClientApp.Organizer)]
     [HttpPost]
     public async Task<ActionResult<LocationDto>> Create(CreateLocationRequest request, CancellationToken ct)
     {
+        await access.RequireOrganizerAsync(User.GetUserId(), ct);
         var saved = await locations.CreateAsync(User.GetUserId(), request, ct);
         return saved.Created
             ? CreatedAtAction(nameof(Get), new { id = saved.Location.Id }, saved.Location)
