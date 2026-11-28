@@ -46,6 +46,9 @@ dotnet test -p:CollectCoverage=true
 
 The run fails when line or branch coverage is below 100%. Generated code (migrations, source generator output) is excluded.
 
+On GitHub, `.github/workflows/ci.yml` runs the same `dotnet test` with a throwaway Postgres on every pull request
+to `main` and every push to `main`. Its `test` check must pass before a pull request can be merged.
+
 In Visual Studio: **Test > Configure Run Settings > Select Solution Wide runsettings File** and pick `PubBackend.runsettings`,
 then **Test > Analyze Code Coverage for All Tests**. It measures the same code as the command line (only the API,
 no generated code) and shows 100% line and branch coverage. Only the command line run fails below 100%.
