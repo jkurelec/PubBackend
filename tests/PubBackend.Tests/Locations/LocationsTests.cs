@@ -33,7 +33,7 @@ public class LocationsTests : IClassFixture<PubApiFactory>
         };
     }
 
-    private async Task<ApiClient> OrganizerAsync() => (await _api.RegisterAsync(ClientApp.Organizer)).Client;
+    private async Task<ApiClient> OrganizerAsync() => (await _api.OrganizerAsync()).Client;
 
     private async Task<LocationDto> CreateAsync(CreateLocationRequest request, ApiClient? organizer = null)
     {
@@ -56,7 +56,7 @@ public class LocationsTests : IClassFixture<PubApiFactory>
         var request = NewLocation(at);
         request.Name = "  Pub Kvatrić  ";
         request.PostalCode = "   ";
-        var organizer = await _api.RegisterAsync(ClientApp.Organizer);
+        var organizer = await _api.OrganizerAsync();
 
         var response = await organizer.Client.Post("/locations", request).Expect(HttpStatusCode.Created);
         var created = await response.Read<LocationDto>();
@@ -347,6 +347,17 @@ public class LocationsTests : IClassFixture<PubApiFactory>
     [InlineData("")]
     public async Task Geocode_needs_a_query(string query) =>
         await (await OrganizerAsync()).Get($"/locations/geocode?{query}").Expect(HttpStatusCode.BadRequest);
+
+    // being logged in to the organizer app is not enough, the map is for members of an organization
+    [Fact]
+    public async Task Map_lookups_and_adding_are_for_organization_members()
+    {
+        var notAMember = (await _api.RegisterAsync(ClientApp.Organizer)).Client;
+
+        await notAMember.Get("/locations/geocode?query=pub").Expect(HttpStatusCode.Forbidden, "not_an_organizer");
+        await notAMember.Get("/locations/pin?lat=45&lon=15").Expect(HttpStatusCode.Forbidden, "not_an_organizer");
+        await notAMember.Post("/locations", NewLocation()).Expect(HttpStatusCode.Forbidden, "not_an_organizer");
+    }
 
     [Fact]
     public async Task Map_lookups_are_for_the_organizer_app()

@@ -66,4 +66,6 @@ no generated code) and shows 100% line and branch coverage. Only the command lin
 - JWT claims: `sub` (user id), `name` (username), `sid` (login session), `aud` (app), `role: admin` only in admin app tokens of admins,
   plus `iss`, `iat`, `nbf`, `exp`, `jti`.
 - Endpoints need a login unless marked `[AllowAnonymous]`; `[RequireApp(ClientApp.X)]` limits them to one app's tokens.
+- Organizer access is membership of an organization, checked in the database on every request (`OrganizationAccess`),
+  never a role in the token. Members are the owner (exactly one; a user owns at most one organization), admins and hosts.
 - Errors are ProblemDetails with a stable `code` for the frontends, e.g. `invalid_credentials`, `username_taken`, `refresh_token_reused`.
