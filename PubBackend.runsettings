@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Code coverage in Visual Studio: Test > Configure Run Settings > Select Solution Wide runsettings File > this file,
+  then Test > Analyze Code Coverage for All Tests.
+  From the command line: dotnet test -settings PubBackend.runsettings -collect "Code Coverage"
+  It measures only the API, without generated code, the same scope as the 100% gate of
+  dotnet test -p:CollectCoverage=true (coverlet), which is the one that fails a run.
+-->
+<RunSettings>
+  <RunConfiguration>
+    <ResultsDirectory>.\TestResults</ResultsDirectory>
+  </RunConfiguration>
+
+  <DataCollectionRunSettings>
+    <DataCollectors>
+      <DataCollector friendlyName="Code Coverage">
+        <Configuration>
+          <CodeCoverage>
+            <ModulePaths>
+              <Include>
+                <ModulePath>.*\\PubBackend\.dll$</ModulePath>
+              </Include>
+            </ModulePaths>
+
+            <!-- generated code: EF migrations and source generator output in obj -->
+            <Sources>
+              <Exclude>
+                <Source>.*\\Data\\Migrations\\.*</Source>
+                <Source>.*\\obj\\.*</Source>
+              </Exclude>
+            </Sources>
+
+            <!-- CompilerGenerated: auto-property accessors and record members (Equals, ToString, Deconstruct),
+                 which coverlet skips too -->
+            <Attributes>
+              <Exclude>
+                <Attribute>^System\.CodeDom\.Compiler\.GeneratedCodeAttribute$</Attribute>
+                <Attribute>^System\.Runtime\.CompilerServices\.CompilerGeneratedAttribute$</Attribute>
+                <Attribute>^System\.Diagnostics\.CodeAnalysis\.ExcludeFromCodeCoverageAttribute$</Attribute>
+              </Exclude>
+            </Attributes>
+
+            <UseVerifiableInstrumentation>True</UseVerifiableInstrumentation>
+            <AllowLowIntegrityProcesses>True</AllowLowIntegrityProcesses>
+            <CollectFromChildProcesses>True</CollectFromChildProcesses>
+            <CollectAspDotNet>False</CollectAspDotNet>
+          </CodeCoverage>
+        </Configuration>
+      </DataCollector>
+    </DataCollectors>
+  </DataCollectionRunSettings>
+</RunSettings>

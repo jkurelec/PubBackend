@@ -1,3 +1,12 @@
 <Solution>
-  <Project Path="PubBackend.csproj" />
+  <Folder Name="/Solution Items/">
+    <File Path="PubBackend.runsettings" />
+    <File Path="README.md" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/PubBackend/PubBackend.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PubBackend.Tests/PubBackend.Tests.csproj" />
+  </Folder>
 </Solution>
