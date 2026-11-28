@@ -75,6 +75,7 @@ builder.Services.AddScoped<OrganizationAccess>();
 builder.Services.AddScoped<OrganizationService>();
 builder.Services.AddScoped<CategoryService>();
 builder.Services.AddScoped<QuizService>();
+builder.Services.AddScoped<TeamService>();
 
 // web
 builder.Services.AddProblemDetails();

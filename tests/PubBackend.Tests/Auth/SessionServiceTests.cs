@@ -122,27 +122,44 @@ public class SessionServiceTests(PubApiFactory api) : IClassFixture<PubApiFactor
         var logger = new ListLogger<SessionCleanupService>();
         var cleanup = new SessionCleanupService(own.Service<IServiceScopeFactory>(), own.Time, logger);
         var user = await TestUsers.InsertAsync();
+        var now = own.Time.GetUtcNow().UtcDateTime;
+        UserSession Session(DateTime expiresAt) => new()
+        {
+            UserId = user.Id, App = ClientApp.Attendee, FamilyId = Guid.NewGuid(),
+            TokenHash = Guid.NewGuid().ToByteArray().Concat(Guid.NewGuid().ToByteArray()).ToArray(),
+            CreatedAt = now.AddDays(-1), ExpiresAt = expiresAt
+        };
 
-        await cleanup.StartAsync(default);
-
-        // a session that expires after the first run, removed by the run one interval later
+        // an expired session for the run at start, so the test can see that run has finished
         await using (var db = TestDatabase.CreateContext())
         {
-            db.UserSessions.Add(new UserSession
-            {
-                UserId = user.Id, App = ClientApp.Attendee, FamilyId = Guid.NewGuid(),
-                TokenHash = Guid.NewGuid().ToByteArray().Concat(Guid.NewGuid().ToByteArray()).ToArray(),
-                CreatedAt = DateTime.UtcNow, ExpiresAt = DateTime.UtcNow.AddMinutes(-1)
-            });
+            db.UserSessions.Add(Session(now.AddMinutes(-1)));
             await db.SaveChangesAsync();
         }
 
-        logger.Entries.Clear();
-        own.Time.Advance(SessionCleanupService.Interval);
-        for (var i = 0; i < 100 && logger.Entries.Count == 0; i++)
+        await cleanup.StartAsync(default);
+        for (var i = 0; i < 100 && !logger.Entries.Any(e => e.Message.StartsWith("Removed ")); i++)
             await Task.Delay(50);
 
+        // a session that expires after that run, so only the run one interval later can remove it
+        var session = Session(now.AddMinutes(1));
+        await using (var db = TestDatabase.CreateContext())
+        {
+            db.UserSessions.Add(session);
+            await db.SaveChangesAsync();
+        }
+
+        own.Time.Advance(SessionCleanupService.Interval);
+        var removed = false;
+        for (var i = 0; i < 100 && !removed; i++)
+        {
+            await Task.Delay(50);
+            await using var db = TestDatabase.CreateContext();
+            removed = !await db.UserSessions.AnyAsync(x => x.Id == session.Id);
+        }
+
         await cleanup.StopAsync(default);
+        Assert.True(removed);
         Assert.Contains(logger.Entries, e => e.Message.StartsWith("Removed "));
     }
 }
