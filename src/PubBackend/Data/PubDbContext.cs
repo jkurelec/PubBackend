@@ -14,6 +14,11 @@ public class PubDbContext(DbContextOptions<PubDbContext> options) : DbContext(op
     public DbSet<Organization> Organizations => Set<Organization>();
     public DbSet<OrganizationMember> OrganizationMembers => Set<OrganizationMember>();
     public DbSet<OrganizationInvitation> OrganizationInvitations => Set<OrganizationInvitation>();
+    public DbSet<Quiz> Quizzes => Set<Quiz>();
+    public DbSet<QuizCategory> QuizCategories => Set<QuizCategory>();
+    public DbSet<QuizCategoryLink> QuizCategoryLinks => Set<QuizCategoryLink>();
+    public DbSet<QuizLocation> QuizLocations => Set<QuizLocation>();
+    public DbSet<QuizHost> QuizHosts => Set<QuizHost>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -21,5 +26,6 @@ public class PubDbContext(DbContextOptions<PubDbContext> options) : DbContext(op
         // search that ignores diacritics: "cakovec" finds Čakovec
         modelBuilder.HasPostgresExtension("unaccent");
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(PubDbContext).Assembly);
+        modelBuilder.HideSoftDeleted();
     }
 }

@@ -38,6 +38,23 @@ dotnet ef database update --project src/PubBackend
 
 Admins are not created through the API: set `is_admin` on the user in the database.
 
+### Nothing is deleted
+
+Rows are marked, never removed:
+
+- Every main table has `created_at`/`created_by_id`, `updated_at`/`updated_by_id` and `deleted_at`/`deleted_by_id`.
+  `AuditInterceptor` fills them in on every save from the logged in user, so services never set them by hand.
+- Removing an entity (`db.X.Remove(...)`) marks it on save. A query filter hides marked rows from every query;
+  `IgnoreQueryFilters()` shows them again.
+- Unique indexes only count rows that are not deleted, so a deleted organization's or quiz's name can be used again.
+- Foreign keys don't cascade (`ClientNoAction`), so an accidental real delete fails in the database.
+- Memberships, quiz hosts and the categories and locations of quizzes are history too: leaving or being taken off
+  marks the row, and joining again makes a new one.
+- Exceptions: login sessions and external login links are deleted for real (security data with no history value),
+  and a deleted account is anonymized (personal data must really go), keeping its row so results stay intact.
+
+`ExecuteUpdate`/`ExecuteDelete` skip the interceptor, so they are only used for tables without audit columns.
+
 ## Tests
 
 The tests run against a real PostgreSQL database `pub_test` on the server of your user-secrets connection string
@@ -68,4 +85,7 @@ no generated code) and shows 100% line and branch coverage. Only the command lin
 - Endpoints need a login unless marked `[AllowAnonymous]`; `[RequireApp(ClientApp.X)]` limits them to one app's tokens.
 - Organizer access is membership of an organization, checked in the database on every request (`OrganizationAccess`),
   never a role in the token. Members are the owner (exactly one; a user owns at most one organization), admins and hosts.
+- The owner and admins may do everything with every quiz of their organization. A host is assigned to quizzes, each with
+  its own permissions (manage editions, questions, applications), all off unless switched on. A host hosts at least one
+  quiz: one left without any leaves the organization. A user can be a host in several organizations.
 - Errors are ProblemDetails with a stable `code` for the frontends, e.g. `invalid_credentials`, `username_taken`, `refresh_token_reused`.

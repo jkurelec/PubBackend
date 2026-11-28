@@ -10,6 +10,7 @@ namespace PubBackend.Services;
 public sealed class OrganizationAccess(PubDbContext db)
 {
     public static readonly OrganizationRole[] OwnerOrAdmin = [OrganizationRole.Owner, OrganizationRole.Admin];
+    public static readonly OrganizationRole[] AnyRole = [OrganizationRole.Owner, OrganizationRole.Admin, OrganizationRole.Host];
 
     // the user's role, if it is one of the allowed ones; 404 for an unknown organization, 403 otherwise
     public async Task<OrganizationRole> RequireRoleAsync(

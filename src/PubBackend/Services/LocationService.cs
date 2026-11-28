@@ -122,8 +122,13 @@ public sealed class LocationService(PubDbContext db, IGeocoder geocoder, TimePro
 
     public async Task DeleteAsync(int id, CancellationToken ct)
     {
-        if (await db.Locations.Where(x => x.Id == id).ExecuteDeleteAsync(ct) == 0)
-            throw new NotFoundException("Location not found.");
+        var location = await db.Locations.SingleOrDefaultAsync(x => x.Id == id, ct)
+            ?? throw new NotFoundException("Location not found.");
+
+        // quizzes are no longer held there
+        db.QuizLocations.RemoveRange(await db.QuizLocations.Where(x => x.LocationId == id).ToListAsync(ct));
+        db.Locations.Remove(location);
+        await db.SaveChangesAsync(ct);
     }
 
     // City and country always come from the coordinates, never from what the client typed,

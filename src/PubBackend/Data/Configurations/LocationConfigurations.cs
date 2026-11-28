@@ -52,25 +52,19 @@ public class LocationConfiguration : IEntityTypeConfiguration<Location>
         b.Property(x => x.PostalCode).HasMaxLength(12);
         b.Property(x => x.ProfileImage).HasMaxLength(255);
         b.Property(x => x.OsmType).HasConversion<short>();
-        b.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+        b.HasAuditColumns();
 
         b.HasOne(x => x.City)
             .WithMany(x => x.Locations)
             .HasForeignKey(x => x.CityId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        b.HasOne(x => x.CreatedBy)
-            .WithMany()
-            .HasForeignKey(x => x.CreatedById)
-            .OnDelete(DeleteBehavior.SetNull);
-
         b.HasIndex(x => new { x.OsmType, x.OsmId })
             .IsUnique()
-            .HasFilter("osm_id IS NOT NULL");
+            .HasFilter("osm_id IS NOT NULL AND deleted_at IS NULL");
 
         // nearby lookups narrow by latitude first
         b.HasIndex(x => new { x.Lat, x.Lon });
         b.HasIndex(x => x.CityId);
-        b.HasIndex(x => x.CreatedById);
     }
 }
