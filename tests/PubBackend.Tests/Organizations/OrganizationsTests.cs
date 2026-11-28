@@ -10,7 +10,8 @@ namespace PubBackend.Tests.Organizations;
 
 public class OrganizationsTests(PubApiFactory api) : IClassFixture<PubApiFactory>
 {
-    private sealed record Org(int Id, TestUser Owner);
+    // every organization gets a quiz, so hosts can be invited to it
+    private sealed record Org(int Id, TestUser Owner, int QuizId);
 
     private async Task<Org> NewOrgAsync(PubApiFactory? on = null)
     {
@@ -18,7 +19,8 @@ public class OrganizationsTests(PubApiFactory api) : IClassFixture<PubApiFactory
         var owner = await factory.RegisterAsync(ClientApp.Organizer);
         var created = await (await owner.Client.Post("/organizations", new OrganizationNameRequest { Name = $"Org {Unique.Name()}" })
             .Expect(HttpStatusCode.Created)).Read<OrganizationDto>();
-        return new Org(created.Id, owner);
+        var quiz = await owner.Client.NewQuizAsync(created.Id);
+        return new Org(created.Id, owner, quiz.Id);
     }
 
     // a new user who was invited with the role and accepted
@@ -26,14 +28,21 @@ public class OrganizationsTests(PubApiFactory api) : IClassFixture<PubApiFactory
     {
         var factory = on ?? api;
         var user = await factory.RegisterAsync(ClientApp.Organizer);
-        var invitation = await InviteAsync(org.Owner.Client, org.Id, user.Id, role);
+        var invitation = await InviteAsync(org.Owner.Client, org, user.Id, role);
         await user.Client.Post($"/invitations/{invitation.Id}/accept").Expect(HttpStatusCode.NoContent);
         return user;
     }
 
-    private static async Task<InvitationDto> InviteAsync(ApiClient by, int orgId, int userId, OrganizationRole role) =>
-        await (await by.Post($"/organizations/{orgId}/invitations", new InviteMemberRequest { UserId = userId, Role = role })
-            .Expect(HttpStatusCode.Created)).Read<InvitationDto>();
+    // a host is invited to the organization's quiz
+    private static async Task<InvitationDto> InviteAsync(ApiClient by, Org org, int userId, OrganizationRole role) =>
+        await (await by.Post($"/organizations/{org.Id}/invitations", new InviteMemberRequest
+        {
+            UserId = userId,
+            Role = role,
+            Quizzes = role == OrganizationRole.Host ? [new QuizAssignmentRequest { QuizId = org.QuizId }] : []
+        }).Expect(HttpStatusCode.Created)).Read<InvitationDto>();
+
+    private static List<QuizAssignmentRequest> QuizOf(Org org) => [new QuizAssignmentRequest { QuizId = org.QuizId }];
 
     private async Task<MemberDto[]> MembersAsync(int orgId) =>
         (await (await api.Client(app: null).Get($"/organizations/{orgId}/members").Expect(HttpStatusCode.OK))
@@ -155,19 +164,38 @@ public class OrganizationsTests(PubApiFactory api) : IClassFixture<PubApiFactory
     }
 
     [Fact]
-    public async Task Only_the_owner_deletes_and_members_and_invitations_go_with_it()
+    public async Task Only_the_owner_deletes_once_the_quizzes_are_gone_and_it_all_stays_as_history()
     {
         var org = await NewOrgAsync();
         var admin = await MemberAsync(org, OrganizationRole.Admin);
         var invited = await api.RegisterAsync(ClientApp.Organizer);
-        await InviteAsync(org.Owner.Client, org.Id, invited.Id, OrganizationRole.Host);
+        var invitation = await InviteAsync(org.Owner.Client, org, invited.Id, OrganizationRole.Admin);
+        var name = (await (await api.Client().Get($"/organizations/{org.Id}")).Read<OrganizationDto>()).Name;
 
         await admin.Client.Delete($"/organizations/{org.Id}").Expect(HttpStatusCode.Forbidden, "insufficient_role");
+        await org.Owner.Client.Delete($"/organizations/{org.Id}").Expect(HttpStatusCode.Conflict, "organization_has_quizzes");
+        await org.Owner.Client.Delete($"/quizzes/{org.QuizId}").Expect(HttpStatusCode.NoContent);
         await org.Owner.Client.Delete($"/organizations/{org.Id}").Expect(HttpStatusCode.NoContent);
 
         await api.Client().Get($"/organizations/{org.Id}").Expect(HttpStatusCode.NotFound);
         Assert.Empty(await (await admin.Client.Get("/organizations/mine")).Read<MyOrganizationDto[]>());
         Assert.Empty(await (await invited.Client.Get("/invitations")).Read<InvitationDto[]>());
+
+        // nothing was removed, only marked
+        await using (var db = TestDatabase.CreateContext())
+        {
+            var stored = await db.Organizations.IgnoreQueryFilters().SingleAsync(x => x.Id == org.Id);
+            Assert.NotNull(stored.DeletedAt);
+            Assert.Equal(org.Owner.Id, stored.DeletedById);
+            var members = await db.OrganizationMembers.IgnoreQueryFilters().Where(x => x.OrganizationId == org.Id).ToListAsync();
+            Assert.Equal(2, members.Count);
+            Assert.All(members, x => Assert.NotNull(x.DeletedAt));
+            Assert.Equal(InvitationStatus.Cancelled,
+                (await db.OrganizationInvitations.IgnoreQueryFilters().SingleAsync(x => x.Id == invitation.Id)).Status);
+        }
+
+        // the name is free again, and the old owner may own a new organization
+        await org.Owner.Client.Post("/organizations", new OrganizationNameRequest { Name = name }).Expect(HttpStatusCode.Created);
     }
 
     // ---------- members
@@ -197,7 +225,8 @@ public class OrganizationsTests(PubApiFactory api) : IClassFixture<PubApiFactory
             .Expect(HttpStatusCode.NoContent);
         Assert.Equal(OrganizationRole.Admin, await RoleOfAsync(org.Id, host.Id));
 
-        await org.Owner.Client.Put($"/organizations/{org.Id}/members/{host.Id}", new ChangeRoleRequest { Role = OrganizationRole.Host })
+        await org.Owner.Client.Put($"/organizations/{org.Id}/members/{host.Id}",
+                new ChangeRoleRequest { Role = OrganizationRole.Host, Quizzes = QuizOf(org) })
             .Expect(HttpStatusCode.NoContent);
         Assert.Equal(OrganizationRole.Host, await RoleOfAsync(org.Id, host.Id));
     }
@@ -220,6 +249,20 @@ public class OrganizationsTests(PubApiFactory api) : IClassFixture<PubApiFactory
             .Expect(HttpStatusCode.Forbidden, "insufficient_role");
         await owner.Put($"/organizations/{org.Id}/members/{host.Id}", new { })
             .Expect(HttpStatusCode.BadRequest);
+
+        await owner.Put($"/organizations/{org.Id}/members/{host.Id}", new ChangeRoleRequest { Role = OrganizationRole.Host, Quizzes = QuizOf(org) })
+            .Expect(HttpStatusCode.BadRequest, "role_unchanged");
+        await owner.Put($"/organizations/{org.Id}/members/{admin.Id}", new ChangeRoleRequest { Role = OrganizationRole.Host })
+            .Expect(HttpStatusCode.BadRequest, "quizzes_required");
+        await owner.Put($"/organizations/{org.Id}/members/{host.Id}", new ChangeRoleRequest { Role = OrganizationRole.Admin, Quizzes = QuizOf(org) })
+            .Expect(HttpStatusCode.BadRequest, "quizzes_for_hosts_only");
+        await owner.Put($"/organizations/{org.Id}/members/{admin.Id}",
+                new ChangeRoleRequest { Role = OrganizationRole.Host, Quizzes = [.. QuizOf(org), .. QuizOf(org)] })
+            .Expect(HttpStatusCode.BadRequest, "duplicate_quiz");
+        var otherOrg = await NewOrgAsync();
+        await owner.Put($"/organizations/{org.Id}/members/{admin.Id}", new ChangeRoleRequest { Role = OrganizationRole.Host, Quizzes = QuizOf(otherOrg) })
+            .Expect(HttpStatusCode.BadRequest, "unknown_quiz");
+        Assert.Equal(OrganizationRole.Admin, await RoleOfAsync(org.Id, admin.Id));
     }
 
     [Fact]
@@ -232,6 +275,13 @@ public class OrganizationsTests(PubApiFactory api) : IClassFixture<PubApiFactory
         var adminRemovedByOwner = await MemberAsync(org, OrganizationRole.Admin);
 
         await leaver.Client.Delete($"/organizations/{org.Id}/members/{leaver.Id}").Expect(HttpStatusCode.NoContent);
+
+        // joining again is a new membership; the old one stays as history
+        var invitation = await InviteAsync(org.Owner.Client, org, leaver.Id, OrganizationRole.Admin);
+        await leaver.Client.Post($"/invitations/{invitation.Id}/accept").Expect(HttpStatusCode.NoContent);
+        await leaver.Client.Delete($"/organizations/{org.Id}/members/{leaver.Id}").Expect(HttpStatusCode.NoContent);
+        await using (var db = TestDatabase.CreateContext())
+            Assert.Equal(2, await db.OrganizationMembers.IgnoreQueryFilters().CountAsync(x => x.OrganizationId == org.Id && x.UserId == leaver.Id));
         await admin.Client.Delete($"/organizations/{org.Id}/members/{hostRemovedByAdmin.Id}").Expect(HttpStatusCode.NoContent);
         await org.Owner.Client.Delete($"/organizations/{org.Id}/members/{adminRemovedByOwner.Id}").Expect(HttpStatusCode.NoContent);
 
@@ -284,7 +334,7 @@ public class OrganizationsTests(PubApiFactory api) : IClassFixture<PubApiFactory
         var adminOwningAnother = await api.RegisterAsync(ClientApp.Organizer);
         await adminOwningAnother.Client.Post("/organizations", new OrganizationNameRequest { Name = $"Own {Unique.Name()}" })
             .Expect(HttpStatusCode.Created);
-        var invitation = await InviteAsync(org.Owner.Client, org.Id, adminOwningAnother.Id, OrganizationRole.Admin);
+        var invitation = await InviteAsync(org.Owner.Client, org, adminOwningAnother.Id, OrganizationRole.Admin);
         await adminOwningAnother.Client.Post($"/invitations/{invitation.Id}/accept").Expect(HttpStatusCode.NoContent);
         var owner = org.Owner.Client;
 
@@ -306,7 +356,7 @@ public class OrganizationsTests(PubApiFactory api) : IClassFixture<PubApiFactory
         var org = await NewOrgAsync();
         var user = await api.RegisterAsync(ClientApp.Organizer);
 
-        var invitation = await InviteAsync(org.Owner.Client, org.Id, user.Id, OrganizationRole.Admin);
+        var invitation = await InviteAsync(org.Owner.Client, org, user.Id, OrganizationRole.Admin);
         Assert.Equal((org.Id, user.Id, org.Owner.Id, OrganizationRole.Admin, InvitationStatus.Pending),
             (invitation.OrganizationId, invitation.User.Id, invitation.InvitedBy!.Id, invitation.Role, invitation.Status));
         Assert.Equal(TimeSpan.FromDays(14), invitation.ExpiresAt - invitation.CreatedAt);
@@ -330,7 +380,7 @@ public class OrganizationsTests(PubApiFactory api) : IClassFixture<PubApiFactory
     {
         var org = await NewOrgAsync();
         var user = await api.RegisterAsync(ClientApp.Organizer);
-        var invitation = await InviteAsync(org.Owner.Client, org.Id, user.Id, OrganizationRole.Host);
+        var invitation = await InviteAsync(org.Owner.Client, org, user.Id, OrganizationRole.Host);
 
         await user.Client.Post($"/invitations/{invitation.Id}/decline").Expect(HttpStatusCode.NoContent);
 
@@ -342,7 +392,7 @@ public class OrganizationsTests(PubApiFactory api) : IClassFixture<PubApiFactory
             Assert.NotNull(stored.RespondedAt);
         }
 
-        await InviteAsync(org.Owner.Client, org.Id, user.Id, OrganizationRole.Host);
+        await InviteAsync(org.Owner.Client, org, user.Id, OrganizationRole.Host);
     }
 
     [Fact]
@@ -355,11 +405,11 @@ public class OrganizationsTests(PubApiFactory api) : IClassFixture<PubApiFactory
 
         await admin.Client.Post($"/organizations/{org.Id}/invitations", new InviteMemberRequest { UserId = user.Id, Role = OrganizationRole.Admin })
             .Expect(HttpStatusCode.Forbidden, "insufficient_role");
-        await host.Client.Post($"/organizations/{org.Id}/invitations", new InviteMemberRequest { UserId = user.Id, Role = OrganizationRole.Host })
+        await host.Client.Post($"/organizations/{org.Id}/invitations", new InviteMemberRequest { UserId = user.Id, Role = OrganizationRole.Host, Quizzes = QuizOf(org) })
             .Expect(HttpStatusCode.Forbidden, "insufficient_role");
         await host.Client.Get($"/organizations/{org.Id}/invitations").Expect(HttpStatusCode.Forbidden, "insufficient_role");
 
-        await InviteAsync(admin.Client, org.Id, user.Id, OrganizationRole.Host);
+        await InviteAsync(admin.Client, org, user.Id, OrganizationRole.Host);
     }
 
     [Fact]
@@ -368,21 +418,21 @@ public class OrganizationsTests(PubApiFactory api) : IClassFixture<PubApiFactory
         var org = await NewOrgAsync();
         var member = await MemberAsync(org, OrganizationRole.Host);
         var invited = await api.RegisterAsync(ClientApp.Organizer);
-        await InviteAsync(org.Owner.Client, org.Id, invited.Id, OrganizationRole.Host);
+        await InviteAsync(org.Owner.Client, org, invited.Id, OrganizationRole.Host);
         var deleted = await TestUsers.InsertAsync(u => u.DeletedAt = DateTime.UtcNow);
         var owner = org.Owner.Client;
 
         await owner.Post($"/organizations/{org.Id}/invitations", new InviteMemberRequest { UserId = invited.Id, Role = OrganizationRole.Owner })
             .Expect(HttpStatusCode.BadRequest, "invalid_role");
-        await owner.Post($"/organizations/{org.Id}/invitations", new InviteMemberRequest { UserId = 999999999, Role = OrganizationRole.Host })
+        await owner.Post($"/organizations/{org.Id}/invitations", new InviteMemberRequest { UserId = 999999999, Role = OrganizationRole.Host, Quizzes = QuizOf(org) })
             .Expect(HttpStatusCode.NotFound);
-        await owner.Post($"/organizations/{org.Id}/invitations", new InviteMemberRequest { UserId = deleted.Id, Role = OrganizationRole.Host })
+        await owner.Post($"/organizations/{org.Id}/invitations", new InviteMemberRequest { UserId = deleted.Id, Role = OrganizationRole.Host, Quizzes = QuizOf(org) })
             .Expect(HttpStatusCode.NotFound);
-        await owner.Post($"/organizations/{org.Id}/invitations", new InviteMemberRequest { UserId = member.Id, Role = OrganizationRole.Host })
+        await owner.Post($"/organizations/{org.Id}/invitations", new InviteMemberRequest { UserId = member.Id, Role = OrganizationRole.Host, Quizzes = QuizOf(org) })
             .Expect(HttpStatusCode.Conflict, "already_member");
         await owner.Post($"/organizations/{org.Id}/invitations", new InviteMemberRequest { UserId = invited.Id, Role = OrganizationRole.Admin })
             .Expect(HttpStatusCode.Conflict, "already_invited");
-        await owner.Post($"/organizations/{org.Id}/invitations", new InviteMemberRequest { Role = OrganizationRole.Host })
+        await owner.Post($"/organizations/{org.Id}/invitations", new InviteMemberRequest { Role = OrganizationRole.Host, Quizzes = QuizOf(org) })
             .Expect(HttpStatusCode.BadRequest);
     }
 
@@ -392,7 +442,7 @@ public class OrganizationsTests(PubApiFactory api) : IClassFixture<PubApiFactory
         var org = await NewOrgAsync();
         var admin = await MemberAsync(org, OrganizationRole.Admin);
         var user = await api.RegisterAsync(ClientApp.Organizer);
-        var invitation = await InviteAsync(org.Owner.Client, org.Id, user.Id, OrganizationRole.Host);
+        var invitation = await InviteAsync(org.Owner.Client, org, user.Id, OrganizationRole.Host);
 
         await admin.Client.Delete($"/organizations/{org.Id}/invitations/{invitation.Id}").Expect(HttpStatusCode.NoContent);
         await admin.Client.Delete($"/organizations/{org.Id}/invitations/{invitation.Id}").Expect(HttpStatusCode.NotFound);
@@ -407,7 +457,7 @@ public class OrganizationsTests(PubApiFactory api) : IClassFixture<PubApiFactory
         var org = await NewOrgAsync();
         var user = await api.RegisterAsync(ClientApp.Organizer);
         var someoneElse = await api.RegisterAsync(ClientApp.Organizer);
-        var invitation = await InviteAsync(org.Owner.Client, org.Id, user.Id, OrganizationRole.Host);
+        var invitation = await InviteAsync(org.Owner.Client, org, user.Id, OrganizationRole.Host);
 
         await someoneElse.Client.Post($"/invitations/{invitation.Id}/accept").Expect(HttpStatusCode.NotFound);
         Assert.Null(await RoleOfAsync(org.Id, someoneElse.Id));
@@ -419,8 +469,8 @@ public class OrganizationsTests(PubApiFactory api) : IClassFixture<PubApiFactory
         await using var own = new PubApiFactory();
         var org = await NewOrgAsync(own);
         var user = await own.RegisterAsync(ClientApp.Organizer);
-        var invitation = await InviteAsync(org.Owner.Client, org.Id, user.Id, OrganizationRole.Host);
-        var stale = await InviteAsync(org.Owner.Client, org.Id, (await own.RegisterAsync(ClientApp.Organizer)).Id, OrganizationRole.Host);
+        var invitation = await InviteAsync(org.Owner.Client, org, user.Id, OrganizationRole.Host);
+        var stale = await InviteAsync(org.Owner.Client, org, (await own.RegisterAsync(ClientApp.Organizer)).Id, OrganizationRole.Host);
 
         own.Time.Advance(TimeSpan.FromDays(14));
 
@@ -431,7 +481,7 @@ public class OrganizationsTests(PubApiFactory api) : IClassFixture<PubApiFactory
         await user.Client.Post($"/invitations/{invitation.Id}/accept").Expect(HttpStatusCode.NotFound);
 
         // and an expired one does not stand in the way of a new one
-        var again = await InviteAsync(org.Owner.Client, org.Id, stale.User.Id, OrganizationRole.Admin);
+        var again = await InviteAsync(org.Owner.Client, org, stale.User.Id, OrganizationRole.Admin);
         await using var db = TestDatabase.CreateContext();
         Assert.Equal(InvitationStatus.Expired, (await db.OrganizationInvitations.SingleAsync(x => x.Id == stale.Id)).Status);
         Assert.Equal(InvitationStatus.Pending, (await db.OrganizationInvitations.SingleAsync(x => x.Id == again.Id)).Status);
@@ -453,7 +503,7 @@ public class OrganizationsTests(PubApiFactory api) : IClassFixture<PubApiFactory
         var org = await NewOrgAsync();
         var member = await MemberAsync(org, OrganizationRole.Host);
         var other = await NewOrgAsync();
-        await InviteAsync(other.Owner.Client, other.Id, member.Id, OrganizationRole.Host);
+        await InviteAsync(other.Owner.Client, other, member.Id, OrganizationRole.Host);
 
         await member.Client.Post("/users/me/delete", new DeleteAccountRequest { Password = TestUsers.Password })
             .Expect(HttpStatusCode.NoContent);

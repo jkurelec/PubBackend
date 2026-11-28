@@ -10,7 +10,6 @@ public sealed class OrganizationService(PubDbContext db, OrganizationAccess acce
 {
     public static readonly TimeSpan InvitationLifetime = TimeSpan.FromDays(14);
 
-    private static readonly OrganizationRole[] AnyRole = [OrganizationRole.Owner, OrganizationRole.Admin, OrganizationRole.Host];
     private static readonly OrganizationRole[] OwnerOnly = [OrganizationRole.Owner];
 
     // ---------- organizations
@@ -47,12 +46,10 @@ public sealed class OrganizationService(PubDbContext db, OrganizationAccess acce
         var name = request.Name.Trim();
         await EnsureNameFreeAsync(name, null, ct);
 
-        var now = time.GetUtcNow().UtcDateTime;
         var organization = new Organization
         {
             Name = name,
-            CreatedAt = now,
-            Members = [new OrganizationMember { UserId = userId, Role = OrganizationRole.Owner, JoinedAt = now }]
+            Members = [new OrganizationMember { UserId = userId, Role = OrganizationRole.Owner }]
         };
 
         db.Organizations.Add(organization);
@@ -68,7 +65,10 @@ public sealed class OrganizationService(PubDbContext db, OrganizationAccess acce
         var name = request.Name.Trim();
         await EnsureNameFreeAsync(name, id, ct);
 
-        await db.Organizations.Where(x => x.Id == id).ExecuteUpdateAsync(s => s.SetProperty(x => x.Name, name), ct);
+        var organization = await db.Organizations.SingleAsync(x => x.Id == id, ct);
+        organization.Name = name;
+        await db.SaveChangesAsync(ct);
+
         return await GetAsync(id, ct);
     }
 
@@ -76,8 +76,21 @@ public sealed class OrganizationService(PubDbContext db, OrganizationAccess acce
     {
         await access.RequireRoleAsync(id, userId, OwnerOnly, ct);
 
-        // members and invitations go with it
-        await db.Organizations.Where(x => x.Id == id).ExecuteDeleteAsync(ct);
+        if (await db.Quizzes.AnyAsync(x => x.OrganizationId == id, ct))
+            throw new ConflictException("Delete the organization's quizzes first.", "organization_has_quizzes");
+
+        // everyone leaves and open invitations are cancelled
+        await Memberships.EndAsync(db, db.OrganizationMembers.Where(x => x.OrganizationId == id), ct);
+        var now = time.GetUtcNow().UtcDateTime;
+        foreach (var invitation in await db.OrganizationInvitations
+                     .Where(x => x.OrganizationId == id && x.Status == InvitationStatus.Pending).ToListAsync(ct))
+        {
+            invitation.Status = InvitationStatus.Cancelled;
+            invitation.RespondedAt = now;
+        }
+
+        db.Organizations.Remove(await db.Organizations.SingleAsync(x => x.Id == id, ct));
+        await db.SaveChangesAsync(ct);
     }
 
     // ---------- members
@@ -91,11 +104,12 @@ public sealed class OrganizationService(PubDbContext db, OrganizationAccess acce
             .Where(x => x.OrganizationId == id)
             .OrderBy(x => x.Role).ThenBy(x => x.User.Username)
             .Select(x => new MemberDto(
-                new UserBriefDto(x.User.Id, x.User.Username, x.User.Rating, x.User.ProfileImage), x.Role, x.JoinedAt))
+                new UserBriefDto(x.User.Id, x.User.Username, x.User.Rating, x.User.ProfileImage), x.Role, x.CreatedAt))
             .ToPagedResultAsync(page, ct);
     }
 
-    // the owner makes admins and hosts; the owner's own role only changes through a transfer
+    // The owner makes admins and hosts; the owner's own role only changes through a transfer.
+    // A new admin's quiz assignments end (admins may do everything), a new host gets the quizzes in the request.
     public async Task ChangeRoleAsync(int id, int ownerId, int memberId, ChangeRoleRequest request, CancellationToken ct)
     {
         await access.RequireRoleAsync(id, ownerId, OwnerOnly, ct);
@@ -104,6 +118,14 @@ public sealed class OrganizationService(PubDbContext db, OrganizationAccess acce
         var member = await FindMemberAsync(id, memberId, ct);
         if (member.Role == OrganizationRole.Owner)
             throw new BadRequestException("The owner's role changes by transferring ownership.", "owner_role");
+        if (member.Role == role)
+            throw new BadRequestException("The member already has that role.", "role_unchanged");
+
+        var quizzes = await Memberships.CheckAssignmentsAsync(db, id, role, request.Quizzes, ct);
+        if (role == OrganizationRole.Admin)
+            db.QuizHosts.RemoveRange(await db.QuizHosts.Where(x => x.MemberId == member.Id).ToListAsync(ct));
+        else
+            Memberships.AddHosts(db, member, quizzes);
 
         member.Role = role;
         await db.SaveChangesAsync(ct);
@@ -112,7 +134,7 @@ public sealed class OrganizationService(PubDbContext db, OrganizationAccess acce
     // removing someone, or leaving when it is yourself; the owner can neither leave nor be removed
     public async Task RemoveMemberAsync(int id, int userId, int memberId, CancellationToken ct)
     {
-        var role = await access.RequireRoleAsync(id, userId, AnyRole, ct);
+        var role = await access.RequireRoleAsync(id, userId, OrganizationAccess.AnyRole, ct);
         var member = await FindMemberAsync(id, memberId, ct);
 
         if (member.Role == OrganizationRole.Owner)
@@ -124,7 +146,7 @@ public sealed class OrganizationService(PubDbContext db, OrganizationAccess acce
         if (!allowed)
             throw new ForbiddenException("Your role in this organization does not allow this.", "insufficient_role");
 
-        db.OrganizationMembers.Remove(member);
+        await Memberships.EndAsync(db, db.OrganizationMembers.Where(x => x.Id == member.Id), ct);
         await db.SaveChangesAsync(ct);
     }
 
@@ -153,13 +175,15 @@ public sealed class OrganizationService(PubDbContext db, OrganizationAccess acce
 
     // ---------- invitations
 
-    // the owner invites admins and hosts, an admin only hosts
+    // the owner invites admins and hosts, an admin only hosts; a host is invited to at least one quiz
     public async Task<InvitationDto> InviteAsync(int id, int userId, InviteMemberRequest request, CancellationToken ct)
     {
         var role = await access.RequireRoleAsync(id, userId, OrganizationAccess.OwnerOrAdmin, ct);
         var invitedRole = AdminOrHost(request.Role!.Value);
         if (invitedRole == OrganizationRole.Admin && role != OrganizationRole.Owner)
             throw new ForbiddenException("Only the owner can invite admins.", "insufficient_role");
+
+        var quizzes = await Memberships.CheckAssignmentsAsync(db, id, invitedRole, request.Quizzes, ct);
 
         var invitedId = request.UserId!.Value;
         if (!await db.Users.AnyAsync(x => x.Id == invitedId && x.DeletedAt == null, ct))
@@ -187,7 +211,15 @@ public sealed class OrganizationService(PubDbContext db, OrganizationAccess acce
             Role = invitedRole,
             Status = InvitationStatus.Pending,
             CreatedAt = now,
-            ExpiresAt = now + InvitationLifetime
+            ExpiresAt = now + InvitationLifetime,
+            Quizzes = quizzes.Select(x => new OrganizationInvitationQuiz
+            {
+                OrganizationId = id,
+                QuizId = x.QuizId!.Value,
+                ManageEditions = x.ManageEditions,
+                ManageQuestions = x.ManageQuestions,
+                ManageApplications = x.ManageApplications
+            }).ToList()
         };
         db.OrganizationInvitations.Add(invitation);
         await db.SaveChangesAsync(ct);
@@ -228,10 +260,11 @@ public sealed class OrganizationService(PubDbContext db, OrganizationAccess acce
             .ToListAsync(ct);
     }
 
-    // accepting makes the user a member with the invited role
+    // accepting makes the user a member with the invited role, and a host of the invitation's quizzes
     public async Task RespondAsync(int userId, int invitationId, bool accept, CancellationToken ct)
     {
         var invitation = await db.OrganizationInvitations
+            .Include(x => x.Quizzes)
             .SingleOrDefaultAsync(x => x.Id == invitationId && x.UserId == userId && x.Status == InvitationStatus.Pending, ct)
             ?? throw new NotFoundException("Invitation not found.");
 
@@ -245,15 +278,31 @@ public sealed class OrganizationService(PubDbContext db, OrganizationAccess acce
             throw new BadRequestException("This invitation has expired. Ask for a new one.", "invitation_expired");
         }
 
-        invitation.Status = accept ? InvitationStatus.Accepted : InvitationStatus.Declined;
-        if (accept)
-            db.OrganizationMembers.Add(new OrganizationMember
-            {
-                OrganizationId = invitation.OrganizationId,
-                UserId = userId,
-                Role = invitation.Role,
-                JoinedAt = now
-            });
+        if (!accept)
+        {
+            invitation.Status = InvitationStatus.Declined;
+            await db.SaveChangesAsync(ct);
+            return;
+        }
+
+        // the quizzes of a host invitation were all deleted since
+        if (invitation.Role == OrganizationRole.Host && invitation.Quizzes.Count == 0)
+        {
+            invitation.Status = InvitationStatus.Cancelled;
+            await db.SaveChangesAsync(ct);
+            throw new ConflictException("The quizzes of this invitation no longer exist. Ask for a new one.", "invitation_outdated");
+        }
+
+        invitation.Status = InvitationStatus.Accepted;
+        var member = new OrganizationMember { OrganizationId = invitation.OrganizationId, UserId = userId, Role = invitation.Role };
+        db.OrganizationMembers.Add(member);
+        Memberships.AddHosts(db, member, invitation.Quizzes.Select(x => new QuizAssignmentRequest
+        {
+            QuizId = x.QuizId,
+            ManageEditions = x.ManageEditions,
+            ManageQuestions = x.ManageQuestions,
+            ManageApplications = x.ManageApplications
+        }));
 
         await db.SaveChangesAsync(ct);
     }
@@ -299,5 +348,10 @@ public sealed class OrganizationService(PubDbContext db, OrganizationAccess acce
             x.Role,
             x.Status,
             x.CreatedAt,
-            x.ExpiresAt));
+            x.ExpiresAt,
+            x.Quizzes
+                .OrderBy(q => q.QuizId)
+                .Select(q => new InvitationQuizDto(
+                    q.QuizId, q.Quiz.Name, new QuizPermissionsDto(q.ManageEditions, q.ManageQuestions, q.ManageApplications)))
+                .ToList()));
 }

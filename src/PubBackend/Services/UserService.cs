@@ -88,8 +88,13 @@ public sealed class UserService(PubDbContext db, AuthService auth, TimeProvider 
 
         await db.UserExternalLogins.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
         await db.UserSessions.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
-        await db.OrganizationMembers.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
-        await db.OrganizationInvitations.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+        // memberships end and open invitations to them are cancelled; both stay as history
+        await Memberships.EndAsync(db, db.OrganizationMembers.Where(x => x.UserId == userId), ct);
+        var now = time.GetUtcNow().UtcDateTime;
+        await db.OrganizationInvitations
+            .Where(x => x.UserId == userId && x.Status == InvitationStatus.Pending)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, InvitationStatus.Cancelled).SetProperty(x => x.RespondedAt, now), ct);
+        await db.SaveChangesAsync(ct);
 
         await transaction.CommitAsync(ct);
     }

@@ -25,7 +25,7 @@ public class City
 
 // A venue where quizzes are held. Picked from OpenStreetMap or placed by a pin on the map;
 // the city and country always come from the coordinates.
-public class Location
+public class Location : IAudited, ISoftDeletable
 {
     public int Id { get; set; }
 
@@ -46,11 +46,12 @@ public class Location
     // null means the frontend shows its default image
     public string? ProfileImage { get; set; }
 
-    // who added it; kept when that user's account is deleted
-    public int? CreatedById { get; set; }
-    public AppUser? CreatedBy { get; set; }
-
     public DateTime CreatedAt { get; set; }
+    public int? CreatedById { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+    public int? UpdatedById { get; set; }
+    public DateTime? DeletedAt { get; set; }
+    public int? DeletedById { get; set; }
 }
 
 public enum OsmType : short

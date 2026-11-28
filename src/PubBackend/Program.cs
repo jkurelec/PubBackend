@@ -15,9 +15,14 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddSingleton(TimeProvider.System);
 
-builder.Services.AddDbContext<PubDbContext>(options => options
+// every save fills in the audit columns and turns deletes of soft deletable rows into marks
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
+builder.Services.AddScoped<AuditInterceptor>();
+builder.Services.AddDbContext<PubDbContext>((services, options) => options
     .UseNpgsql(builder.Configuration.GetConnectionString("Default"))
-    .UseSnakeCaseNamingConvention());
+    .UseSnakeCaseNamingConvention()
+    .AddInterceptors(services.GetRequiredService<AuditInterceptor>()));
 
 // auth
 builder.Services.AddOptions<AuthOptions>()
@@ -68,6 +73,8 @@ builder.Services.AddScoped<UserService>();
 builder.Services.AddScoped<LocationService>();
 builder.Services.AddScoped<OrganizationAccess>();
 builder.Services.AddScoped<OrganizationService>();
+builder.Services.AddScoped<CategoryService>();
+builder.Services.AddScoped<QuizService>();
 
 // web
 builder.Services.AddProblemDetails();

@@ -193,6 +193,14 @@ namespace PubBackend.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("created_by_id");
 
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<int?>("DeletedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("deleted_by_id");
+
                     b.Property<double>("Lat")
                         .HasColumnType("double precision")
                         .HasColumnName("lat");
@@ -225,6 +233,14 @@ namespace PubBackend.Data.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("profile_image");
 
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int?>("UpdatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("updated_by_id");
+
                     b.HasKey("Id")
                         .HasName("pk_location");
 
@@ -234,13 +250,19 @@ namespace PubBackend.Data.Migrations
                     b.HasIndex("CreatedById")
                         .HasDatabaseName("ix_location_created_by_id");
 
+                    b.HasIndex("DeletedById")
+                        .HasDatabaseName("ix_location_deleted_by_id");
+
+                    b.HasIndex("UpdatedById")
+                        .HasDatabaseName("ix_location_updated_by_id");
+
                     b.HasIndex("Lat", "Lon")
                         .HasDatabaseName("ix_location_lat_lon");
 
                     b.HasIndex("OsmType", "OsmId")
                         .IsUnique()
                         .HasDatabaseName("ix_location_osm_type_osm_id")
-                        .HasFilter("osm_id IS NOT NULL");
+                        .HasFilter("osm_id IS NOT NULL AND deleted_at IS NULL");
 
                     b.ToTable("location", null, t =>
                         {
@@ -269,6 +291,18 @@ namespace PubBackend.Data.Migrations
                         .HasColumnName("created_at")
                         .HasDefaultValueSql("now()");
 
+                    b.Property<int?>("CreatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<int?>("DeletedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("deleted_by_id");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("citext")
@@ -279,12 +313,30 @@ namespace PubBackend.Data.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("profile_image");
 
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int?>("UpdatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("updated_by_id");
+
                     b.HasKey("Id")
                         .HasName("pk_organization");
 
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_organization_created_by_id");
+
+                    b.HasIndex("DeletedById")
+                        .HasDatabaseName("ix_organization_deleted_by_id");
+
                     b.HasIndex("Name")
                         .IsUnique()
-                        .HasDatabaseName("ix_organization_name");
+                        .HasDatabaseName("ix_organization_name")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.HasIndex("UpdatedById")
+                        .HasDatabaseName("ix_organization_updated_by_id");
 
                     b.ToTable("organization", (string)null);
                 });
@@ -335,6 +387,9 @@ namespace PubBackend.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_organization_invitation");
 
+                    b.HasAlternateKey("Id", "OrganizationId")
+                        .HasName("ak_organization_invitation_id_organization_id");
+
                     b.HasIndex("InvitedById")
                         .HasDatabaseName("ix_organization_invitation_invited_by_id");
 
@@ -356,46 +411,489 @@ namespace PubBackend.Data.Migrations
                         });
                 });
 
-            modelBuilder.Entity("PubBackend.Data.Entities.OrganizationMember", b =>
+            modelBuilder.Entity("PubBackend.Data.Entities.OrganizationInvitationQuiz", b =>
                 {
+                    b.Property<int>("InvitationId")
+                        .HasColumnType("integer")
+                        .HasColumnName("invitation_id");
+
+                    b.Property<int>("QuizId")
+                        .HasColumnType("integer")
+                        .HasColumnName("quiz_id");
+
+                    b.Property<bool>("ManageApplications")
+                        .HasColumnType("boolean")
+                        .HasColumnName("manage_applications");
+
+                    b.Property<bool>("ManageEditions")
+                        .HasColumnType("boolean")
+                        .HasColumnName("manage_editions");
+
+                    b.Property<bool>("ManageQuestions")
+                        .HasColumnType("boolean")
+                        .HasColumnName("manage_questions");
+
                     b.Property<int>("OrganizationId")
                         .HasColumnType("integer")
                         .HasColumnName("organization_id");
 
-                    b.Property<int>("UserId")
-                        .HasColumnType("integer")
-                        .HasColumnName("user_id");
+                    b.HasKey("InvitationId", "QuizId")
+                        .HasName("pk_organization_invitation_quiz");
 
-                    b.Property<DateTime>("JoinedAt")
+                    b.HasIndex("InvitationId", "OrganizationId")
+                        .HasDatabaseName("ix_organization_invitation_quiz_invitation_id_organization_id");
+
+                    b.HasIndex("QuizId", "OrganizationId")
+                        .HasDatabaseName("ix_organization_invitation_quiz_quiz_id_organization_id");
+
+                    b.ToTable("organization_invitation_quiz", (string)null);
+                });
+
+            modelBuilder.Entity("PubBackend.Data.Entities.OrganizationMember", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
-                        .HasColumnName("joined_at")
+                        .HasColumnName("created_at")
                         .HasDefaultValueSql("now()");
+
+                    b.Property<int?>("CreatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<int?>("DeletedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("deleted_by_id");
+
+                    b.Property<int>("OrganizationId")
+                        .HasColumnType("integer")
+                        .HasColumnName("organization_id");
 
                     b.Property<short>("Role")
                         .HasColumnType("smallint")
                         .HasColumnName("role");
 
-                    b.HasKey("OrganizationId", "UserId")
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int?>("UpdatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("updated_by_id");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
                         .HasName("pk_organization_member");
+
+                    b.HasAlternateKey("Id", "OrganizationId")
+                        .HasName("ak_organization_member_id_organization_id");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_organization_member_created_by_id");
+
+                    b.HasIndex("DeletedById")
+                        .HasDatabaseName("ix_organization_member_deleted_by_id");
+
+                    b.HasIndex("UpdatedById")
+                        .HasDatabaseName("ix_organization_member_updated_by_id");
 
                     b.HasIndex(new[] { "UserId" }, "ix_organization_member_user_id")
                         .HasDatabaseName("ix_organization_member_user_id");
 
+                    b.HasIndex(new[] { "OrganizationId", "UserId" }, "ux_organization_member_current")
+                        .IsUnique()
+                        .HasDatabaseName("ux_organization_member_current")
+                        .HasFilter("deleted_at IS NULL");
+
                     b.HasIndex(new[] { "OrganizationId" }, "ux_organization_member_one_owner")
                         .IsUnique()
                         .HasDatabaseName("ux_organization_member_one_owner")
-                        .HasFilter("role = 1");
+                        .HasFilter("role = 1 AND deleted_at IS NULL");
 
                     b.HasIndex(new[] { "UserId" }, "ux_organization_member_owns_one")
                         .IsUnique()
                         .HasDatabaseName("ux_organization_member_owns_one")
-                        .HasFilter("role = 1");
+                        .HasFilter("role = 1 AND deleted_at IS NULL");
 
                     b.ToTable("organization_member", null, t =>
                         {
                             t.HasCheckConstraint("ck_organization_member_role", "role BETWEEN 1 AND 3");
                         });
+                });
+
+            modelBuilder.Entity("PubBackend.Data.Entities.Quiz", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int?>("CreatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<int?>("DeletedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("deleted_by_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("citext")
+                        .HasColumnName("name");
+
+                    b.Property<int>("OrganizationId")
+                        .HasColumnType("integer")
+                        .HasColumnName("organization_id");
+
+                    b.Property<string>("ProfileImage")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("profile_image");
+
+                    b.Property<int>("Rating")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1000)
+                        .HasColumnName("rating");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int?>("UpdatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("updated_by_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_quiz");
+
+                    b.HasAlternateKey("Id", "OrganizationId")
+                        .HasName("ak_quizzes_id_organization_id");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_quiz_created_by_id");
+
+                    b.HasIndex("DeletedById")
+                        .HasDatabaseName("ix_quiz_deleted_by_id");
+
+                    b.HasIndex("UpdatedById")
+                        .HasDatabaseName("ix_quiz_updated_by_id");
+
+                    b.HasIndex("OrganizationId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_quiz_organization_id_name")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("quiz", (string)null);
+                });
+
+            modelBuilder.Entity("PubBackend.Data.Entities.QuizCategory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int?>("CreatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<int?>("DeletedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("deleted_by_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("citext")
+                        .HasColumnName("name");
+
+                    b.Property<int?>("ParentId")
+                        .HasColumnType("integer")
+                        .HasColumnName("parent_id");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int?>("UpdatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("updated_by_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_quiz_category");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_quiz_category_created_by_id");
+
+                    b.HasIndex("DeletedById")
+                        .HasDatabaseName("ix_quiz_category_deleted_by_id");
+
+                    b.HasIndex("UpdatedById")
+                        .HasDatabaseName("ix_quiz_category_updated_by_id");
+
+                    b.HasIndex("ParentId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_quiz_category_parent_id_name")
+                        .HasFilter("deleted_at IS NULL");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("ParentId", "Name"), false);
+
+                    b.ToTable("quiz_category", (string)null);
+                });
+
+            modelBuilder.Entity("PubBackend.Data.Entities.QuizCategoryLink", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CategoryId")
+                        .HasColumnType("integer")
+                        .HasColumnName("category_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int?>("CreatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<int?>("DeletedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("deleted_by_id");
+
+                    b.Property<int>("QuizId")
+                        .HasColumnType("integer")
+                        .HasColumnName("quiz_id");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int?>("UpdatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("updated_by_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_quiz_category_link");
+
+                    b.HasIndex("CategoryId")
+                        .HasDatabaseName("ix_quiz_category_link_category_id");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_quiz_category_link_created_by_id");
+
+                    b.HasIndex("DeletedById")
+                        .HasDatabaseName("ix_quiz_category_link_deleted_by_id");
+
+                    b.HasIndex("UpdatedById")
+                        .HasDatabaseName("ix_quiz_category_link_updated_by_id");
+
+                    b.HasIndex("QuizId", "CategoryId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_quiz_category_link_quiz_id_category_id")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("quiz_category_link", (string)null);
+                });
+
+            modelBuilder.Entity("PubBackend.Data.Entities.QuizHost", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int?>("CreatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<int?>("DeletedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("deleted_by_id");
+
+                    b.Property<bool>("ManageApplications")
+                        .HasColumnType("boolean")
+                        .HasColumnName("manage_applications");
+
+                    b.Property<bool>("ManageEditions")
+                        .HasColumnType("boolean")
+                        .HasColumnName("manage_editions");
+
+                    b.Property<bool>("ManageQuestions")
+                        .HasColumnType("boolean")
+                        .HasColumnName("manage_questions");
+
+                    b.Property<int>("MemberId")
+                        .HasColumnType("integer")
+                        .HasColumnName("member_id");
+
+                    b.Property<int>("OrganizationId")
+                        .HasColumnType("integer")
+                        .HasColumnName("organization_id");
+
+                    b.Property<int>("QuizId")
+                        .HasColumnType("integer")
+                        .HasColumnName("quiz_id");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int?>("UpdatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("updated_by_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_quiz_host");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_quiz_host_created_by_id");
+
+                    b.HasIndex("DeletedById")
+                        .HasDatabaseName("ix_quiz_host_deleted_by_id");
+
+                    b.HasIndex("UpdatedById")
+                        .HasDatabaseName("ix_quiz_host_updated_by_id");
+
+                    b.HasIndex("MemberId", "OrganizationId")
+                        .HasDatabaseName("ix_quiz_host_member_id_organization_id");
+
+                    b.HasIndex("QuizId", "MemberId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_quiz_host_quiz_id_member_id")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.HasIndex("QuizId", "OrganizationId")
+                        .HasDatabaseName("ix_quiz_host_quiz_id_organization_id");
+
+                    b.ToTable("quiz_host", (string)null);
+                });
+
+            modelBuilder.Entity("PubBackend.Data.Entities.QuizLocation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int?>("CreatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<int?>("DeletedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("deleted_by_id");
+
+                    b.Property<int>("LocationId")
+                        .HasColumnType("integer")
+                        .HasColumnName("location_id");
+
+                    b.Property<int>("QuizId")
+                        .HasColumnType("integer")
+                        .HasColumnName("quiz_id");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int?>("UpdatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("updated_by_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_quiz_location");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_quiz_location_created_by_id");
+
+                    b.HasIndex("DeletedById")
+                        .HasDatabaseName("ix_quiz_location_deleted_by_id");
+
+                    b.HasIndex("LocationId")
+                        .HasDatabaseName("ix_quiz_location_location_id");
+
+                    b.HasIndex("UpdatedById")
+                        .HasDatabaseName("ix_quiz_location_updated_by_id");
+
+                    b.HasIndex("QuizId", "LocationId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_quiz_location_quiz_id_location_id")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("quiz_location", (string)null);
                 });
 
             modelBuilder.Entity("PubBackend.Data.Entities.UserExternalLogin", b =>
@@ -545,15 +1043,46 @@ namespace PubBackend.Data.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_location_city_city_id");
 
-                    b.HasOne("PubBackend.Data.Entities.AppUser", "CreatedBy")
+                    b.HasOne("PubBackend.Data.Entities.AppUser", null)
                         .WithMany()
                         .HasForeignKey("CreatedById")
-                        .OnDelete(DeleteBehavior.SetNull)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_location_app_user_created_by_id");
 
-                    b.Navigation("City");
+                    b.HasOne("PubBackend.Data.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("DeletedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_location_app_user_deleted_by_id");
 
-                    b.Navigation("CreatedBy");
+                    b.HasOne("PubBackend.Data.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_location_app_user_updated_by_id");
+
+                    b.Navigation("City");
+                });
+
+            modelBuilder.Entity("PubBackend.Data.Entities.Organization", b =>
+                {
+                    b.HasOne("PubBackend.Data.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_organization_app_user_created_by_id");
+
+                    b.HasOne("PubBackend.Data.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("DeletedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_organization_app_user_deleted_by_id");
+
+                    b.HasOne("PubBackend.Data.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_organization_app_user_updated_by_id");
                 });
 
             modelBuilder.Entity("PubBackend.Data.Entities.OrganizationInvitation", b =>
@@ -561,20 +1090,20 @@ namespace PubBackend.Data.Migrations
                     b.HasOne("PubBackend.Data.Entities.AppUser", "InvitedBy")
                         .WithMany()
                         .HasForeignKey("InvitedById")
-                        .OnDelete(DeleteBehavior.SetNull)
+                        .OnDelete(DeleteBehavior.ClientNoAction)
                         .HasConstraintName("fk_organization_invitation_app_user_invited_by_id");
 
                     b.HasOne("PubBackend.Data.Entities.Organization", "Organization")
                         .WithMany("Invitations")
                         .HasForeignKey("OrganizationId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.ClientNoAction)
                         .IsRequired()
                         .HasConstraintName("fk_organization_invitation_organization_organization_id");
 
                     b.HasOne("PubBackend.Data.Entities.AppUser", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.ClientNoAction)
                         .IsRequired()
                         .HasConstraintName("fk_organization_invitation_app_user_user_id");
 
@@ -585,25 +1114,244 @@ namespace PubBackend.Data.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("PubBackend.Data.Entities.OrganizationInvitationQuiz", b =>
+                {
+                    b.HasOne("PubBackend.Data.Entities.OrganizationInvitation", "Invitation")
+                        .WithMany("Quizzes")
+                        .HasForeignKey("InvitationId", "OrganizationId")
+                        .HasPrincipalKey("Id", "OrganizationId")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_organization_invitation_quiz_organization_invitation_invita");
+
+                    b.HasOne("PubBackend.Data.Entities.Quiz", "Quiz")
+                        .WithMany()
+                        .HasForeignKey("QuizId", "OrganizationId")
+                        .HasPrincipalKey("Id", "OrganizationId")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_organization_invitation_quiz_quizzes_quiz_id_organization_id");
+
+                    b.Navigation("Invitation");
+
+                    b.Navigation("Quiz");
+                });
+
             modelBuilder.Entity("PubBackend.Data.Entities.OrganizationMember", b =>
                 {
+                    b.HasOne("PubBackend.Data.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_organization_member_app_user_created_by_id");
+
+                    b.HasOne("PubBackend.Data.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("DeletedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_organization_member_app_user_deleted_by_id");
+
                     b.HasOne("PubBackend.Data.Entities.Organization", "Organization")
                         .WithMany("Members")
                         .HasForeignKey("OrganizationId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.ClientNoAction)
                         .IsRequired()
                         .HasConstraintName("fk_organization_member_organization_organization_id");
+
+                    b.HasOne("PubBackend.Data.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_organization_member_app_user_updated_by_id");
 
                     b.HasOne("PubBackend.Data.Entities.AppUser", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.ClientNoAction)
                         .IsRequired()
                         .HasConstraintName("fk_organization_member_app_user_user_id");
 
                     b.Navigation("Organization");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("PubBackend.Data.Entities.Quiz", b =>
+                {
+                    b.HasOne("PubBackend.Data.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_quiz_app_user_created_by_id");
+
+                    b.HasOne("PubBackend.Data.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("DeletedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_quiz_app_user_deleted_by_id");
+
+                    b.HasOne("PubBackend.Data.Entities.Organization", "Organization")
+                        .WithMany("Quizzes")
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_quiz_organization_organization_id");
+
+                    b.HasOne("PubBackend.Data.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_quiz_app_user_updated_by_id");
+
+                    b.Navigation("Organization");
+                });
+
+            modelBuilder.Entity("PubBackend.Data.Entities.QuizCategory", b =>
+                {
+                    b.HasOne("PubBackend.Data.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_quiz_category_app_user_created_by_id");
+
+                    b.HasOne("PubBackend.Data.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("DeletedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_quiz_category_app_user_deleted_by_id");
+
+                    b.HasOne("PubBackend.Data.Entities.QuizCategory", "Parent")
+                        .WithMany()
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .HasConstraintName("fk_quiz_category_quiz_category_parent_id");
+
+                    b.HasOne("PubBackend.Data.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_quiz_category_app_user_updated_by_id");
+
+                    b.Navigation("Parent");
+                });
+
+            modelBuilder.Entity("PubBackend.Data.Entities.QuizCategoryLink", b =>
+                {
+                    b.HasOne("PubBackend.Data.Entities.QuizCategory", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_quiz_category_link_quiz_category_category_id");
+
+                    b.HasOne("PubBackend.Data.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_quiz_category_link_app_user_created_by_id");
+
+                    b.HasOne("PubBackend.Data.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("DeletedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_quiz_category_link_app_user_deleted_by_id");
+
+                    b.HasOne("PubBackend.Data.Entities.Quiz", "Quiz")
+                        .WithMany("Categories")
+                        .HasForeignKey("QuizId")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_quiz_category_link_quizzes_quiz_id");
+
+                    b.HasOne("PubBackend.Data.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_quiz_category_link_app_user_updated_by_id");
+
+                    b.Navigation("Category");
+
+                    b.Navigation("Quiz");
+                });
+
+            modelBuilder.Entity("PubBackend.Data.Entities.QuizHost", b =>
+                {
+                    b.HasOne("PubBackend.Data.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_quiz_host_app_user_created_by_id");
+
+                    b.HasOne("PubBackend.Data.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("DeletedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_quiz_host_app_user_deleted_by_id");
+
+                    b.HasOne("PubBackend.Data.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_quiz_host_app_user_updated_by_id");
+
+                    b.HasOne("PubBackend.Data.Entities.OrganizationMember", "Member")
+                        .WithMany()
+                        .HasForeignKey("MemberId", "OrganizationId")
+                        .HasPrincipalKey("Id", "OrganizationId")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_quiz_host_organization_member_member_id_organization_id");
+
+                    b.HasOne("PubBackend.Data.Entities.Quiz", "Quiz")
+                        .WithMany("Hosts")
+                        .HasForeignKey("QuizId", "OrganizationId")
+                        .HasPrincipalKey("Id", "OrganizationId")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_quiz_host_quiz_quiz_id_organization_id");
+
+                    b.Navigation("Member");
+
+                    b.Navigation("Quiz");
+                });
+
+            modelBuilder.Entity("PubBackend.Data.Entities.QuizLocation", b =>
+                {
+                    b.HasOne("PubBackend.Data.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_quiz_location_app_user_created_by_id");
+
+                    b.HasOne("PubBackend.Data.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("DeletedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_quiz_location_app_user_deleted_by_id");
+
+                    b.HasOne("PubBackend.Data.Entities.Location", "Location")
+                        .WithMany()
+                        .HasForeignKey("LocationId")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_quiz_location_location_location_id");
+
+                    b.HasOne("PubBackend.Data.Entities.Quiz", "Quiz")
+                        .WithMany("Locations")
+                        .HasForeignKey("QuizId")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_quiz_location_quiz_quiz_id");
+
+                    b.HasOne("PubBackend.Data.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_quiz_location_app_user_updated_by_id");
+
+                    b.Navigation("Location");
+
+                    b.Navigation("Quiz");
                 });
 
             modelBuilder.Entity("PubBackend.Data.Entities.UserExternalLogin", b =>
@@ -660,6 +1408,22 @@ namespace PubBackend.Data.Migrations
                     b.Navigation("Invitations");
 
                     b.Navigation("Members");
+
+                    b.Navigation("Quizzes");
+                });
+
+            modelBuilder.Entity("PubBackend.Data.Entities.OrganizationInvitation", b =>
+                {
+                    b.Navigation("Quizzes");
+                });
+
+            modelBuilder.Entity("PubBackend.Data.Entities.Quiz", b =>
+                {
+                    b.Navigation("Categories");
+
+                    b.Navigation("Hosts");
+
+                    b.Navigation("Locations");
                 });
 #pragma warning restore 612, 618
         }

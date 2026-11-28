@@ -4,6 +4,9 @@ using PubBackend.Data.Entities;
 
 namespace PubBackend.Data.Configurations;
 
+// Nothing here is deleted for real: the foreign keys neither cascade nor touch loaded rows (ClientNoAction),
+// and an accidental hard delete fails in the database.
+// Unique indexes only count rows that are not deleted, so a deleted organization's name can be used again.
 public class OrganizationConfiguration : IEntityTypeConfiguration<Organization>
 {
     public void Configure(EntityTypeBuilder<Organization> b)
@@ -12,9 +15,9 @@ public class OrganizationConfiguration : IEntityTypeConfiguration<Organization>
 
         b.Property(x => x.Name).HasColumnType("citext");
         b.Property(x => x.ProfileImage).HasMaxLength(255);
-        b.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+        b.HasAuditColumns();
 
-        b.HasIndex(x => x.Name).IsUnique();
+        b.HasIndex(x => x.Name).IsUnique().HasFilter("deleted_at IS NULL");
     }
 }
 
@@ -24,25 +27,30 @@ public class OrganizationMemberConfiguration : IEntityTypeConfiguration<Organiza
     {
         b.ToTable("organization_member", t => t.HasCheckConstraint("ck_organization_member_role", "role BETWEEN 1 AND 3"));
 
-        b.HasKey(x => new { x.OrganizationId, x.UserId });
-
         b.Property(x => x.Role).HasConversion<short>();
-        b.Property(x => x.JoinedAt).HasDefaultValueSql("now()");
+        b.HasAuditColumns();
 
         b.HasOne(x => x.Organization)
             .WithMany(x => x.Members)
             .HasForeignKey(x => x.OrganizationId)
-            .OnDelete(DeleteBehavior.Cascade);
+            .OnDelete(DeleteBehavior.ClientNoAction);
 
         b.HasOne(x => x.User)
             .WithMany()
             .HasForeignKey(x => x.UserId)
-            .OnDelete(DeleteBehavior.Cascade);
+            .OnDelete(DeleteBehavior.ClientNoAction);
 
-        // one owner per organization, one owned organization per user
-        // (named indexes, so the filtered ones and the plain one on user_id are separate indexes)
-        b.HasIndex(x => x.OrganizationId, "ux_organization_member_one_owner").HasDatabaseName("ux_organization_member_one_owner").IsUnique().HasFilter("role = 1");
-        b.HasIndex(x => x.UserId, "ux_organization_member_owns_one").HasDatabaseName("ux_organization_member_owns_one").IsUnique().HasFilter("role = 1");
+        // what quiz hosts point at, so a host's quiz and membership are of the same organization
+        b.HasAlternateKey(x => new { x.Id, x.OrganizationId });
+
+        // among current members: one membership per user and organization, one owner per organization,
+        // one owned organization per user
+        b.HasIndex(x => new { x.OrganizationId, x.UserId }, "ux_organization_member_current")
+            .HasDatabaseName("ux_organization_member_current").IsUnique().HasFilter("deleted_at IS NULL");
+        b.HasIndex(x => x.OrganizationId, "ux_organization_member_one_owner")
+            .HasDatabaseName("ux_organization_member_one_owner").IsUnique().HasFilter("role = 1 AND deleted_at IS NULL");
+        b.HasIndex(x => x.UserId, "ux_organization_member_owns_one")
+            .HasDatabaseName("ux_organization_member_owns_one").IsUnique().HasFilter("role = 1 AND deleted_at IS NULL");
         b.HasIndex(x => x.UserId, "ix_organization_member_user_id").HasDatabaseName("ix_organization_member_user_id");
     }
 }
@@ -63,20 +71,26 @@ public class OrganizationInvitationConfiguration : IEntityTypeConfiguration<Orga
         b.Property(x => x.Status).HasConversion<short>();
         b.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
 
+        // a deleted organization's invitations are gone with it
+        b.HasQueryFilter(x => x.Organization.DeletedAt == null);
+
         b.HasOne(x => x.Organization)
             .WithMany(x => x.Invitations)
             .HasForeignKey(x => x.OrganizationId)
-            .OnDelete(DeleteBehavior.Cascade);
+            .OnDelete(DeleteBehavior.ClientNoAction);
 
         b.HasOne(x => x.User)
             .WithMany()
             .HasForeignKey(x => x.UserId)
-            .OnDelete(DeleteBehavior.Cascade);
+            .OnDelete(DeleteBehavior.ClientNoAction);
 
         b.HasOne(x => x.InvitedBy)
             .WithMany()
             .HasForeignKey(x => x.InvitedById)
-            .OnDelete(DeleteBehavior.SetNull);
+            .OnDelete(DeleteBehavior.ClientNoAction);
+
+        // what the invitation's quizzes point at, so they are of the inviting organization
+        b.HasAlternateKey(x => new { x.Id, x.OrganizationId });
 
         // at most one open invitation per user and organization
         b.HasIndex(x => new { x.OrganizationId, x.UserId }, "ux_organization_invitation_one_pending").IsUnique().HasFilter("status = 1");
