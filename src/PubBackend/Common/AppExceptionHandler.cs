@@ -9,29 +9,29 @@ public sealed class AppExceptionHandler(IProblemDetailsService problemDetails) :
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception, CancellationToken ct)
     {
-        var (status, code, title) = exception switch
+        var app = exception switch
         {
-            AppException app => (app.StatusCode, app.Code, app.Message),
+            AppException known => known,
             // a unique index caught what a check before the save missed, e.g. two registrations at once
             DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } }
-                => (StatusCodes.Status409Conflict, "conflict", "That already exists."),
-            _ => (0, "", "")
+                => new ConflictException("That already exists."),
+            _ => null
         };
 
-        if (status == 0)
+        if (app is null)
             return false;
 
-        context.Response.StatusCode = status;
+        var details = new ProblemDetails { Status = app.StatusCode, Title = app.Message };
+        details.Extensions["code"] = app.Code;
+        foreach (var (key, value) in app.Extensions)
+            details.Extensions[key] = value;
+
+        context.Response.StatusCode = app.StatusCode;
         return await problemDetails.TryWriteAsync(new ProblemDetailsContext
         {
             HttpContext = context,
             Exception = exception,
-            ProblemDetails = new ProblemDetails
-            {
-                Status = status,
-                Title = title,
-                Extensions = { ["code"] = code }
-            }
+            ProblemDetails = details
         });
     }
 }

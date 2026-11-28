@@ -34,7 +34,8 @@ public class AppExceptionHandlerTests
         ["unauthorized"] = new UnauthorizedException(),
         ["forbidden"] = new ForbiddenException(),
         ["not_found"] = new NotFoundException("gone"),
-        ["username_taken"] = new ConflictException("taken", "username_taken")
+        ["username_taken"] = new ConflictException("taken", "username_taken"),
+        ["geocoding_unavailable"] = new ServiceUnavailableException("down", "geocoding_unavailable")
     };
 
     [Theory]
@@ -43,6 +44,7 @@ public class AppExceptionHandlerTests
     [InlineData("forbidden", 403)]
     [InlineData("not_found", 404)]
     [InlineData("username_taken", 409)]
+    [InlineData("geocoding_unavailable", 503)]
     public async Task App_exceptions_become_problem_details_with_a_code(string code, int status)
     {
         var exception = AppExceptions[code];
@@ -53,6 +55,17 @@ public class AppExceptionHandlerTests
         var body = await Body(context);
         Assert.Equal(exception.Message, body.Title);
         Assert.Equal(code, ((JsonElement)body.Extensions["code"]!).GetString());
+    }
+
+    [Fact]
+    public async Task Extensions_are_added_to_the_problem_details()
+    {
+        var (_, context) = await Handle(new ConflictException("near", "nearby_locations",
+            new Dictionary<string, object?> { ["nearby"] = new[] { 1, 2 } }));
+
+        var body = await Body(context);
+        Assert.Equal("nearby_locations", ((JsonElement)body.Extensions["code"]!).GetString());
+        Assert.Equal([1, 2], ((JsonElement)body.Extensions["nearby"]!).EnumerateArray().Select(x => x.GetInt32()));
     }
 
     [Fact]

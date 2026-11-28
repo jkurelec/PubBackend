@@ -21,6 +21,7 @@ namespace PubBackend.Data.Migrations
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "citext");
+            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "unaccent");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
             modelBuilder.Entity("PubBackend.Data.Entities.AppUser", b =>
@@ -97,6 +98,160 @@ namespace PubBackend.Data.Migrations
                         .HasDatabaseName("ix_app_user_username");
 
                     b.ToTable("app_user", (string)null);
+                });
+
+            modelBuilder.Entity("PubBackend.Data.Entities.City", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CountryId")
+                        .HasColumnType("integer")
+                        .HasColumnName("country_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_city");
+
+                    b.HasIndex("CountryId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_city_country_id_name");
+
+                    b.ToTable("city", (string)null);
+                });
+
+            modelBuilder.Entity("PubBackend.Data.Entities.Country", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character(2)")
+                        .HasColumnName("code")
+                        .IsFixedLength();
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_country");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_country_code");
+
+                    b.ToTable("country", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_country_code", "code ~ '^[a-z]{2}$'");
+                        });
+                });
+
+            modelBuilder.Entity("PubBackend.Data.Entities.Location", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("address");
+
+                    b.Property<int>("CityId")
+                        .HasColumnType("integer")
+                        .HasColumnName("city_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int?>("CreatedById")
+                        .HasColumnType("integer")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<double>("Lat")
+                        .HasColumnType("double precision")
+                        .HasColumnName("lat");
+
+                    b.Property<double>("Lon")
+                        .HasColumnType("double precision")
+                        .HasColumnName("lon");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<long?>("OsmId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("osm_id");
+
+                    b.Property<short?>("OsmType")
+                        .HasColumnType("smallint")
+                        .HasColumnName("osm_type");
+
+                    b.Property<string>("PostalCode")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("postal_code");
+
+                    b.Property<string>("ProfileImage")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("profile_image");
+
+                    b.HasKey("Id")
+                        .HasName("pk_location");
+
+                    b.HasIndex("CityId")
+                        .HasDatabaseName("ix_location_city_id");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_location_created_by_id");
+
+                    b.HasIndex("Lat", "Lon")
+                        .HasDatabaseName("ix_location_lat_lon");
+
+                    b.HasIndex("OsmType", "OsmId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_location_osm_type_osm_id")
+                        .HasFilter("osm_id IS NOT NULL");
+
+                    b.ToTable("location", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_location_lat", "lat BETWEEN -90 AND 90");
+
+                            t.HasCheckConstraint("ck_location_lon", "lon BETWEEN -180 AND 180");
+
+                            t.HasCheckConstraint("ck_location_osm", "(osm_type IS NULL) = (osm_id IS NULL)");
+
+                            t.HasCheckConstraint("ck_location_osm_type", "osm_type BETWEEN 1 AND 3");
+                        });
                 });
 
             modelBuilder.Entity("PubBackend.Data.Entities.UserExternalLogin", b =>
@@ -225,6 +380,38 @@ namespace PubBackend.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PubBackend.Data.Entities.City", b =>
+                {
+                    b.HasOne("PubBackend.Data.Entities.Country", "Country")
+                        .WithMany("Cities")
+                        .HasForeignKey("CountryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_city_countries_country_id");
+
+                    b.Navigation("Country");
+                });
+
+            modelBuilder.Entity("PubBackend.Data.Entities.Location", b =>
+                {
+                    b.HasOne("PubBackend.Data.Entities.City", "City")
+                        .WithMany("Locations")
+                        .HasForeignKey("CityId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_location_city_city_id");
+
+                    b.HasOne("PubBackend.Data.Entities.AppUser", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_location_app_user_created_by_id");
+
+                    b.Navigation("City");
+
+                    b.Navigation("CreatedBy");
+                });
+
             modelBuilder.Entity("PubBackend.Data.Entities.UserExternalLogin", b =>
                 {
                     b.HasOne("PubBackend.Data.Entities.AppUser", "User")
@@ -262,6 +449,16 @@ namespace PubBackend.Data.Migrations
                     b.Navigation("ExternalLogins");
 
                     b.Navigation("Sessions");
+                });
+
+            modelBuilder.Entity("PubBackend.Data.Entities.City", b =>
+                {
+                    b.Navigation("Locations");
+                });
+
+            modelBuilder.Entity("PubBackend.Data.Entities.Country", b =>
+                {
+                    b.Navigation("Cities");
                 });
 #pragma warning restore 612, 618
         }
